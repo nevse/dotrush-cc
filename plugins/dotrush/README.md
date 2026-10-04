@@ -42,7 +42,7 @@ The DotRush version this plugin version uses is pinned in `dotrush-version.json`
 ```json
 {
   "repository": "JaneySprings/DotRush",
-  "ref": "6cbf7c024e080b14b2332ebd042df8bb05bd6595"
+  "ref": "8a8407756dd07dc5010f6d61000a6626939bb38d"
 }
 ```
 
@@ -55,12 +55,12 @@ it by `install-dotrush.sh`, the same way and from the same place:
   a .NET 10 SDK, a few minutes per component). Both are `dotnet publish`ed as DotRush's `build.cake` does
   before its `pack` step zips them into those bundles.
 
-The pin is DotRush commit `6cbf7c0` (3 October 2026), past the 2026.09 release: its `dotnet-trace` has
-`--format Json`, whose allocation profile `alloc-report` reads, its document symbols include records, event fields
-and operators (DotRush #213), and its hover markdown is clean (#214). From `a0f2845` on, DotRush has its own JSON-RPC
-layer in place of the LanguageServer.Framework submodule. It has no release yet, so both components are
-built from source on first use; move the pin to the next release tag once it ships, and the bundles are downloaded
-again.
+The pin is DotRush commit `8a84077` (9 November 2026), past the 2026.09 release: its `dotnet-trace` has
+`--format Json`, whose allocation profile `alloc-report` reads, its document symbols include records, event fields and
+operators (DotRush #213) and keep type parameters (`Result<T>`, #218), its hover markdown is clean (#214), and its
+`dotnet-trace` writes the GC analysis `gc-report` reads (#230). From `56ecb0a` on, DotRush has its own JSON-RPC layer
+in place of the LanguageServer.Framework submodule. It has no release yet, so both components are built from source on
+first use; move the pin to the next release tag once it ships, and the bundles are downloaded again.
 
 The bundles are platform-neutral and the server has no native launcher, so the proxy starts it as
 `dotnet DotRush.dll`, which needs a .NET 10 or newer runtime. The `dotnet` host is looked up as `DOTRUSH_DOTNET`, then

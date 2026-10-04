@@ -1,5 +1,11 @@
 # Changelog
 
+### 0.9.1
+- The LSP-first hook no longer points the agent at `incomingCalls`/`outgoingCalls`: DotRush has no call-hierarchy
+  handler, so those calls only fail. It names `findReferences` for "who calls it" instead.
+- The README describes the actual pin, `8a84077`: its document symbols keep type parameters, so `Result<T>` and
+  `First<T>(IEnumerable<T>)` no longer show as `Result` and `First(IEnumerable<T>)` (DotRush #218).
+
 ### 0.9.0
 - New skill `dotrush-profile-gc` and `dotrush-profile.sh gc-report`: from a capture taken with `--profile gc-collect`
   (or `gc-verbose`), the GC mode (workstation or server, heaps, concurrent, hard limit), collections per generation

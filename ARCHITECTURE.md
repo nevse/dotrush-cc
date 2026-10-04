@@ -142,6 +142,6 @@ restarts. A proxy start prunes `sess-*` dirs whose `pid` is dead.
 - The proxy's stdout is the LSP stream: nothing but frames may reach it.
 - DotRush's load waits for a `dotrush.roslyn` configuration and drops any other, so without the proxy's startup
   injection no project ever loads, not even a workspace's only solution. The injection must follow `initialize`:
-  DotRush (from `a0f2845`, its own JSON-RPC layer) silently drops a notification that comes before it.
+  DotRush (from `56ecb0a`, its own JSON-RPC layer) silently drops a notification that comes before it.
 - `dotnet-trace --duration` goes through `TimeSpan.Parse`, which reads `00:30` as 30 minutes.
 - Known and accepted: lock reclaim in `dotrush_lock` is not atomic (`docs/backlog/lock-reclaim-is-not-atomic.md`).
