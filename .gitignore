@@ -36,3 +36,6 @@ dotrush-profiles/
 
 # revmux run archives (the project profile in .revmux/profile.md is committed)
 .revmux/tasks/
+
+# Per-machine editor settings (absolute paths)
+.vscode/
