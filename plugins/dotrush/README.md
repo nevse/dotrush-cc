@@ -379,7 +379,9 @@ Notes (learned while verifying this):
   `dotrush/loadCompleted`. On a server started with no project, `didChangeConfiguration` alone loads it; adding
   `reloadWorkspace` races that load, and DotRush either never starts analysis or loads the project twice (every
   diagnostic reported twice). The proxy creates `load-completed` in the session
-  dir on `dotrush/loadCompleted`, so reload only when that file exists. `scripts/dotrush-pick-project.sh apply <path>`
+  dir on `dotrush/loadCompleted`, so reload only when that file exists. A first load that finds no single solution
+  or project sends nothing, so with no project chosen the proxy runs DotRush's search at startup and, when it finds
+  no single one, creates `load-completed` itself. `scripts/dotrush-pick-project.sh apply <path>`
   does this: without the file it waits for it, since that first load started with the previous choice, then
   reloads. It first checks that the proxy is running and the FIFO is one, so it neither blocks nor leaves a file.
 - Inject `didChangeConfiguration` **before** `reloadWorkspace` (FIFO delivery is in order).

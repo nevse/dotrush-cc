@@ -3092,13 +3092,16 @@ class StartupConfigTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def sent(self):
-        """Runs startup_config_inject in the workspace; returns the roslyn section it sent, or None."""
+        """Runs startup_config_inject in the workspace; returns the roslyn section it sent, or None, and sets
+        self.completed to whether it wrote load-completed."""
         script = (
             PROXY_IMPORT
-            + "import io, json\n"
+            + "import io, json, os\n"
+            "os.makedirs(proxy.WS_DIR, exist_ok=True)\n"
             "sink = io.BytesIO()\n"
             "proxy.startup_config_inject(sink)\n"
             "data = sink.getvalue()\n"
+            "print(os.path.exists(proxy.LOAD_COMPLETED_FILE))\n"
             "print(json.dumps(json.loads(data.split(b'\\r\\n\\r\\n', 1)[1])['params']['settings']['dotrush']['roslyn'])"
             " if data else 'none')\n"
         )
@@ -3106,8 +3109,42 @@ class StartupConfigTests(unittest.TestCase):
                "DOTRUSH_TARGET_FILE": str(self.target), "DOTRUSH_REAL_BIN": str(self.root / "server" / "DotRush.dll")}
         result = subprocess.run([sys.executable, "-c", script], cwd=self.workspace, env=env,
                                 capture_output=True, text=True, check=True)
-        out = result.stdout.strip()
+        completed, out = result.stdout.strip().split("\n")
+        self.completed = completed == "True"
         return None if out == "none" else json.loads(out)
+
+    def touch(self, *paths):
+        for p in paths:
+            (self.workspace / p).parent.mkdir(parents=True, exist_ok=True)
+            (self.workspace / p).write_text("")
+
+    def test_several_solutions_complete_the_first_load_at_startup(self):
+        # DotRush returns from a first load that finds no single solution or project without a word (issue #20).
+        self.touch("a/A.slnx", "a/A.csproj", "b/sub/B.sln", "b/sub/B.csproj")
+        self.assertEqual(self.sent(), {})
+        self.assertTrue(self.completed)
+
+    def test_no_solution_and_no_project_complete_the_first_load(self):
+        self.touch("README.md", ".hidden/App.sln")
+        self.sent()
+        self.assertTrue(self.completed)
+
+    def test_a_single_solution_is_left_to_dotrush_to_load(self):
+        # The solution wins over the projects, and a folder holding a match is not searched below it.
+        self.touch("src/App.sln", "src/inner/Other.sln", "src/A/A.csproj", "src/B/B.csproj")
+        self.sent()
+        self.assertFalse(self.completed)
+
+    def test_a_single_project_is_left_to_dotrush_to_load(self):
+        self.touch("one/App.SLN.txt", "x/App.csproj")
+        self.sent()
+        self.assertFalse(self.completed)
+
+    def test_a_persisted_target_never_completes_the_first_load(self):
+        self.touch("a/A.sln", "b/B.sln")
+        self.target.write_text(json.dumps({"projectOrSolutionFiles": ["/repo/a/A.sln"]}))
+        self.sent()
+        self.assertFalse(self.completed)
 
     def test_the_persisted_target_is_sent(self):
         roslyn = {"projectOrSolutionFiles": ["/repo/src/App.sln"], "restoreProjectsBeforeLoading": True}

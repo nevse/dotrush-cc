@@ -22,9 +22,11 @@ paths:
   It goes right after the client's `initialize`, never before: DotRush drops a notification that precedes it, and
   handles `initialize` alone before the next message.
   Put a default roslyn section in `.lsp.json` instead and it arrives after the persisted target and replaces it.
-- `load-completed` does not mean a project loaded: DotRush completes a load that found several solutions, or none,
-  with nothing loaded. `projects-loaded` (`0` at proxy start) tells them apart; readers treat a missing file as an
-  older proxy.
+- `load-completed` does not mean a project loaded. With no project chosen and no single solution or project in the
+  workspace, DotRush's first load returns before it starts and sends nothing at all (issue #20), so the proxy writes
+  `load-completed` at startup itself (`loads_nothing_unchosen` mirrors DotRush's search; keep it in step with
+  `WorkspaceService.GetProjectOrSolutionFiles`). Without that, `dotrush-pick-project.sh` never sends its reload.
+  `projects-loaded` (`0` at proxy start) says whether anything loaded; readers treat a missing file as an older proxy.
 - `load-completed` comes once per server, so it says nothing about a reload. The per-load signal is the end of
   DotRush's `$/progress` (it reports progress for workspace loads only): `workspace-loads` counts those, and
   `dotrush-pick-project.sh` waits on it. `projects-loaded` adds up across reloads; `last-load-projects`, written at

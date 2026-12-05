@@ -1,5 +1,13 @@
 # Changelog
 
+### 0.9.2
+- `dotrush-pick-project.sh apply` loads the chosen solution again when the session started with no project chosen
+  and the workspace holds several solutions (#20), instead of `still loading after 90s` forever. DotRush's first
+  load then returns before it starts and sends nothing, not even `dotrush/loadCompleted`, so `apply` kept waiting
+  to send its reload. The proxy now runs DotRush's own search at startup and, when it finds no single solution or
+  project, completes that first load itself: `load-completed` appears, requests are no longer held for 45 s, and
+  the LSP-first hook hints at `dotrush-pick-project` as it should.
+
 ### 0.9.1
 - The LSP-first hook no longer points the agent at `incomingCalls`/`outgoingCalls`: DotRush has no call-hierarchy
   handler, so those calls only fail. It names `findReferences` for "who calls it" instead.

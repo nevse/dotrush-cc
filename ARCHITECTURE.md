@@ -77,7 +77,7 @@ restarts. A proxy start prunes `sess-*` dirs whose `pid` is dead.
 | `inject.fifo` | proxy creates; CLI, `dotrush-pick-project.sh`, diagnostics script write | proxy injector | reused |
 | `proxy.log` | proxy | humans, skills on failure | appended |
 | `target.json` | `dotrush-pick-project.sh` | proxy replays it at start | per session |
-| `load-completed` | proxy on `dotrush/loadCompleted` | CLI, diagnostics script, `dotrush-pick-project.sh` | removed at proxy start |
+| `load-completed` | proxy on `dotrush/loadCompleted`, or at start when no project is chosen and DotRush finds no single solution or project | CLI, diagnostics script, `dotrush-pick-project.sh` | removed at proxy start |
 | `projects-loaded` | proxy: `0` at start, then the count of `dotrush/projectLoaded` | CLI, diagnostics script, `dotrush-pick-project.sh` | rewritten at proxy start |
 | `workspace-loads` | proxy: `0` at start, then the count of `$/progress` ends, one per finished workspace load (the proxy answers DotRush's `window/workDoneProgress/create` itself, since Claude Code answers it with an error) | `dotrush-pick-project.sh` | rewritten at proxy start |
 | `last-load-projects` | proxy at the end of each workspace load: the projects that load reported | CLI, diagnostics script | removed at proxy start |
@@ -92,8 +92,10 @@ restarts. A proxy start prunes `sess-*` dirs whose `pid` is dead.
   a `workspace/didChangeConfiguration` with its `dotrush.roslyn` section: `target.json` when there is one, otherwise
   an empty section, unless a `dotrush.config.json` configures DotRush. DotRush drops a notification sent before
   `initialize`, and its load, started by `initialized`, loads nothing until a configuration with that section arrives, and Claude Code's `.lsp.json` `settings` never carry one. The empty
-  section makes DotRush load the workspace's single solution (or single project) on its own; with several it
-  completes the load with no project, which `projects-loaded` = `0` tells apart.
+  section makes DotRush load the workspace's single solution (or single project) on its own. With several, or none,
+  its first load returns before it starts and sends nothing, no progress and no `loadCompleted`. The proxy runs the
+  same search (`loads_nothing_unchosen`, DotRush's `GetFirstFiles`) and completes that load itself: it writes
+  `load-completed` and releases `RequestGate`, and `projects-loaded` = `0` says nothing is loaded.
 - **Held requests.** DotRush answers a request at once from what it has loaded, which is nothing during the first
   load, and Claude Code waits for no ready signal. `RequestGate` holds Claude Code's requests (not `initialize`
   or `shutdown`) from proxy start until `dotrush/loadCompleted`, and during a reload from `$/progress` begin to

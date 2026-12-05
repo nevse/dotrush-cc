@@ -91,8 +91,9 @@ DOTRUSH_CONFIG_FILE = "dotrush.config.json"
 # first project: a dotrush/reloadWorkspace then races that load, and DotRush either never starts code
 # analysis or loads the project twice and reports every diagnostic twice.
 LOAD_COMPLETED_FILE = os.path.join(WS_DIR, "load-completed")
-# How many dotrush/projectLoaded this server has sent, 0 from proxy start. DotRush also completes a load that found
-# no single solution or project, so load-completed beside a 0 here means nothing is loaded.
+# How many dotrush/projectLoaded this server has sent, 0 from proxy start. A first load that finds no single solution
+# or project sends nothing at all, so the proxy writes load-completed for it at startup (startup_config_inject), and
+# load-completed beside a 0 here means nothing is loaded.
 PROJECTS_LOADED_FILE = os.path.join(WS_DIR, "projects-loaded")
 # How many workspace loads this server has finished, 0 from proxy start. DotRush reports progress only for a load
 # and ends it when the load finishes, the first one and every dotrush/reloadWorkspace alike, so this is the only
@@ -360,7 +361,7 @@ def pump_client_to_server(child_stdin, gate=None):
         # The gate never holds initialize, so the configuration reaches DotRush right behind it.
         if not configured and is_initialize(body):
             configured = True
-            startup_config_inject(child_stdin)
+            startup_config_inject(child_stdin, gate)
 
 
 # What Claude Code is shown of a publish: errors, warnings and diagnostics without a severity, which it
@@ -866,7 +867,35 @@ def persisted_target():
     return roslyn
 
 
-def startup_config_inject(child_stdin):
+def first_files(path, extensions):
+    """DotRush's FileSystemExtensions.GetFirstFiles: the matching files in path, else those of every subfolder not
+    starting with a dot, recursively. Symlinked folders are skipped, where DotRush follows them, so a loop cannot
+    recurse forever."""
+    names = sorted(os.listdir(path))
+    files = [os.path.join(path, n) for n in names
+             if os.path.splitext(n)[1].lower() in extensions and os.path.isfile(os.path.join(path, n))]
+    if files:
+        return files
+    found = []
+    for n in names:
+        d = os.path.join(path, n)
+        if not n.startswith(".") and os.path.isdir(d) and not os.path.islink(d):
+            found += first_files(d, extensions)
+    return found
+
+
+def loads_nothing_unchosen(root):
+    """True when DotRush, with no project configured, finds no single solution, then no single project, under root,
+    and so returns from its first load before starting it: no progress, no loadCompleted, ever
+    (WorkspaceService.GetProjectOrSolutionFiles). False when it would load one, or the search fails."""
+    try:
+        return all(len(first_files(root, exts)) != 1 for exts in ((".sln", ".slnf", ".slnx"), (".csproj",)))
+    except (OSError, RecursionError) as e:
+        log(f"cannot search {root} for a solution or project: {e}")
+        return False
+
+
+def startup_config_inject(child_stdin, gate=None):
     """Send DotRush its roslyn section as workspace/didChangeConfiguration, right after the client's initialize.
 
     DotRush drops a notification that comes before initialize, and handles initialize alone before the next message,
@@ -876,6 +905,9 @@ def startup_config_inject(child_stdin):
     the chosen solution load with no dotrush.config.json in the repo. Without one, an empty section lets DotRush
     look for a single .sln/.slnx/.slnf, then a single .csproj, under the workspace; without it nothing ever
     loads. A dotrush.config.json DotRush reads itself (from its cwd or its own dir) is left to do that.
+
+    When that search finds no single one, DotRush's first load ends before it starts and says nothing, so the proxy
+    completes it here: load-completed lets dotrush-pick-project send its reload, and the gate stops holding requests.
     """
     roslyn = persisted_target()
     if roslyn is not None:
@@ -896,6 +928,13 @@ def startup_config_inject(child_stdin):
             log(f"startup: {note}")
         except (OSError, ValueError) as e:
             log(f"startup config inject failed: {e}")
+            return
+    # shortcut: searches WORKSPACE, not the initialize workspaceFolders DotRush searches; Claude Code sends its cwd.
+    if not roslyn and loads_nothing_unchosen(WORKSPACE):
+        log("startup: no single solution or project in the workspace; DotRush loads nothing, first load completed")
+        mark_load_completed()
+        if gate:
+            gate.first_load_completed()
 
 
 def main():
