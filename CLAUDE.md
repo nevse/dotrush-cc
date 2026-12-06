@@ -14,7 +14,8 @@ Read `ARCHITECTURE.md` for the parts, the session dir and the fragile points bef
   `dotnet test` into Microsoft.Testing.Platform, which xUnit v3 4.x requires: no positional path, no `--filter`.
 - `DOTRUSH_E2E=1 dotnet test --project tests/DotRushCli.Tests --filter-trait "Category=E2E"` — against the
   installed DotRush server; skipped without the variable (exit 8, no test ran). See
-  `tests/DotRushCli.Tests/E2E/README.md`.
+  `tests/DotRushCli.Tests/E2E/README.md`. CI runs them in the `e2e` workflow: weekly, by hand, and on PRs that
+  touch the proxy, the CLI, the installer or the tests.
 
 ## Shipping a change
 

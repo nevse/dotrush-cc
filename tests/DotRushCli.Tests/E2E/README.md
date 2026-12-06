@@ -10,6 +10,9 @@ The tests in this folder run the CLI against the real DotRush language server, w
 DOTRUSH_E2E=1 dotnet test --project tests/DotRushCli.Tests --filter-trait "Category=E2E"
 ```
 
+In CI, `.github/workflows/e2e.yml` installs the pinned server with `install-dotrush.sh` (cached per pin) and runs
+them weekly, on `workflow_dispatch`, and on PRs that touch the code they exercise. It is not a required check.
+
 ## Prerequisites
 
 - macOS or Linux (the proxy's FIFO and the wrapper need a POSIX system).
