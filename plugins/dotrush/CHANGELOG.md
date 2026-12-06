@@ -1,5 +1,12 @@
 # Changelog
 
+### 0.9.3
+- A downloaded release bundle is checked against a sha256 before it is unzipped. The hashes go in
+  `dotrush-version.json` as `"sha256": {"server": …, "diagnostics": …}` beside a release-tag pin, and describe that
+  ref only; with `DOTRUSH_REF` set to another release, `DOTRUSH_SHA256_SERVER` and `DOTRUSH_SHA256_DIAGNOSTICS` give
+  them. A bundle with no known hash is not downloaded, and one whose hash differs is not installed: the previous
+  install keeps running. The current pin is a commit and is built from source, so nothing changes for it.
+
 ### 0.9.2
 - `dotrush-pick-project.sh apply` loads the chosen solution again when the session started with no project chosen
   and the workspace holds several solutions (#20), instead of `still loading after 90s` forever. DotRush's first

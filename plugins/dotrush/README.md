@@ -50,7 +50,9 @@ The DotRush version this plugin version uses is pinned in `dotrush-version.json`
 it by `install-dotrush.sh`, the same way and from the same place:
 
 - a **release tag** whose GitHub release ships `DotRush.Bundle.LanguageServer.zip` and
-  `DotRush.Bundle.Diagnostics.zip`: both bundles are downloaded (`curl` + `unzip`);
+  `DotRush.Bundle.Diagnostics.zip`: both bundles are downloaded (`curl` + `unzip`) and checked against the sha256s
+  pinned beside the tag, `"sha256": {"server": "<hex>", "diagnostics": "<hex>"}`. A bundle with no pinned hash is
+  not downloaded, and one whose hash differs is not installed;
 - **anything else**, a commit or a release missing either bundle: both are built from source at that ref (`git` +
   a .NET 10 SDK, a few minutes per component). Both are `dotnet publish`ed as DotRush's `build.cake` does
   before its `pack` step zips them into those bundles.
@@ -60,7 +62,8 @@ The pin is DotRush commit `8a84077` (9 November 2026), past the 2026.09 release:
 operators (DotRush #213) and keep type parameters (`Result<T>`, #218), its hover markdown is clean (#214), and its
 `dotnet-trace` writes the GC analysis `gc-report` reads (#230). From `56ecb0a` on, DotRush has its own JSON-RPC layer
 in place of the LanguageServer.Framework submodule. It has no release yet, so both components are built from source on
-first use; move the pin to the next release tag once it ships, and the bundles are downloaded again.
+first use; move the pin to the next release tag once it ships, with the two bundles' sha256s
+(`shasum -a 256 DotRush.Bundle.*.zip`), and the bundles are downloaded again.
 
 The bundles are platform-neutral and the server has no native launcher, so the proxy starts it as
 `dotnet DotRush.dll`, which needs a .NET 10 or newer runtime. The `dotnet` host is looked up as `DOTRUSH_DOTNET`, then
@@ -79,7 +82,8 @@ Manual / re-install:
 bash "$PLUGIN/scripts/install-dotrush.sh" server "$DATA/server" --force
 bash "$PLUGIN/scripts/install-dotrush.sh" diagnostics "$DATA/diagnostics" --force
 ```
-Override the ref with `DOTRUSH_REF` and the repository with `DOTRUSH_REPO`, or point at an existing server (`DotRush.dll` or a
+Override the ref with `DOTRUSH_REF` and the repository with `DOTRUSH_REPO` (a release ref then needs
+`DOTRUSH_SHA256_SERVER` and `DOTRUSH_SHA256_DIAGNOSTICS`: the pinned hashes describe the pinned ref only), or point at an existing server (`DotRush.dll` or a
 native launcher) with `DOTRUSH_REAL_BIN` (env, set in your Claude settings or `.lsp.json`); a server named by `DOTRUSH_REAL_BIN` is
 never installed over.
 

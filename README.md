@@ -7,7 +7,8 @@ solution diagnostics, and CPU, allocation and managed-memory profiling.
 
 The DotRush server is **not** committed here. The DotRush version is pinned in
 [`dotrush-version.json`](plugins/dotrush/dotrush-version.json), and on first use the plugin **downloads that
-release's platform-neutral bundles** (or builds them from source when the pin is a commit).
+release's platform-neutral bundles**, checked against pinned sha256s (or builds them from source when the pin is a
+commit).
 
 ## Install
 

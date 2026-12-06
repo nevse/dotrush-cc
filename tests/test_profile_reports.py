@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import shutil
@@ -1731,6 +1732,10 @@ def make_zip(path, *names):
     return path
 
 
+def sha256_of(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
 # Stand-ins for what an install runs; each logs its arguments. curl answers for the release bundles
 # named in $STUB_ASSETS and serves $STUB_<COMPONENT>_ZIP; git and dotnet do just enough for a build
 # to look finished.
@@ -1803,6 +1808,9 @@ class InstallTests(unittest.TestCase):
             "STUB_LANGUAGESERVER_ZIP": str(make_zip(self.root / "server.zip", "DotRush.dll", "DotRush.runtimeconfig.json")),
             "STUB_DIAGNOSTICS_ZIP": str(make_zip(self.root / "diagnostics.zip", "dotnet-trace.dll", "dotnet-gcdump.dll")),
         }
+        # The release tests override the ref, so the bundles' hashes come with it, as DOTRUSH_REF's would.
+        self.env["DOTRUSH_SHA256_SERVER"] = sha256_of(self.env["STUB_LANGUAGESERVER_ZIP"])
+        self.env["DOTRUSH_SHA256_DIAGNOSTICS"] = sha256_of(self.env["STUB_DIAGNOSTICS_ZIP"])
 
     def tearDown(self):
         self._directory.cleanup()
@@ -1875,6 +1883,54 @@ class InstallTests(unittest.TestCase):
         self.assertTrue((self.data / "server" / "DotRush.dll").exists())
         self.assertTrue((self.data / "diagnostics" / "dotnet-gcdump.dll").exists())
         self.assertEqual(self.calls("git"), [])
+
+    def test_a_bundle_whose_sha256_differs_is_not_installed_and_the_previous_install_stays(self):
+        self.assertEqual(self.install("server", DOTRUSH_REF=COMMIT).returncode, 0)
+        result = self.install("server", DOTRUSH_REF="2026.10", STUB_ASSETS="LanguageServer Diagnostics",
+                              DOTRUSH_SHA256_SERVER="0" * 64)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("not the expected " + "0" * 64, result.stderr)
+        self.assertEqual(self.recorded("server"), (COMMIT, "build"))
+        self.assertEqual(sorted(path.name for path in self.data.iterdir()), ["server"])
+
+    def test_a_release_bundle_with_no_known_sha256_is_not_downloaded(self):
+        env = {key: value for key, value in self.env.items() if key != "DOTRUSH_SHA256_SERVER"}
+        result = subprocess.run(
+            ["bash", str(INSTALL_SH), "server", str(self.data / "server")], capture_output=True, text=True,
+            env={**env, "DOTRUSH_REF": "2026.10", "STUB_ASSETS": "LanguageServer Diagnostics"},
+        )
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("no sha256 for the DotRush server bundle of 2026.10", result.stderr)
+        self.assertIn("DOTRUSH_SHA256_SERVER", result.stderr)
+        self.assertEqual([call for call in self.calls("curl") if "-fsIL" not in call], [])
+        self.assertFalse((self.data / "server").exists())
+
+    def test_the_pins_sha256_entries_check_the_pins_own_release(self):
+        plugin = self.root / "plugin"
+        shutil.copytree(ROOT / "plugins/dotrush/scripts", plugin / "scripts")
+        (plugin / "dotrush-version.json").write_text(json.dumps({
+            "repository": "JaneySprings/DotRush", "ref": "2026.10",
+            "sha256": {"server": self.env["DOTRUSH_SHA256_SERVER"], "diagnostics": self.env["DOTRUSH_SHA256_DIAGNOSTICS"]},
+        }))
+        env = {key: value for key, value in self.env.items() if not key.startswith("DOTRUSH_SHA256_")}
+        for component in ("server", "diagnostics"):
+            with self.subTest(component=component):
+                result = subprocess.run(
+                    ["bash", str(plugin / "scripts/install-dotrush.sh"), component, str(self.data / component)],
+                    capture_output=True, text=True, env={**env, "STUB_ASSETS": "LanguageServer Diagnostics"},
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.recorded(component), ("2026.10", "release"))
+
+        # They describe the pin's ref only: another ref brings its own hash.
+        result = subprocess.run(
+            ["bash", str(plugin / "scripts/install-dotrush.sh"), "server", str(self.data / "server"), "--force"],
+            capture_output=True, text=True, env={**env, "DOTRUSH_REF": "2026.11", "STUB_ASSETS": "LanguageServer Diagnostics"},
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("no sha256 for the DotRush server bundle of 2026.11", result.stderr)
 
     def test_a_release_missing_either_bundle_is_built_for_both_components(self):
         # A release with the server bundle and no diagnostics bundle. Downloading one and building the

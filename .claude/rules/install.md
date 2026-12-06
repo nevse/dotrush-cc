@@ -8,6 +8,8 @@ paths:
 
 - `dotrush-version.json` holds one ref for both components. Both are downloaded when that ref's release ships every
   bundle, otherwise both are built from source: a downloaded server never sits beside diagnostics built from source.
+- A downloaded bundle must match a sha256: the pin's `sha256` entry, which belongs to the pin's ref only, or
+  `DOTRUSH_SHA256_<COMPONENT>` beside a `DOTRUSH_REF` override. No hash means no download.
 - A ref that is a commit builds from source on every first use (minutes). Move the pin to a release tag once one
   ships, and record why the pin is where it is in the plugin README.
 - An install prepares the component beside its target and swaps it in whole under `<target>.lock`; a failure leaves

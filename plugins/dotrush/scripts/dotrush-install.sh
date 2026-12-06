@@ -142,12 +142,39 @@ dotrush_is_current() {
   dotrush_component_ready "$1" "$2" && [[ "$(dotrush_installed_ref "$2")" == "$3" ]]
 }
 
+# The sha256 the component's release bundle must have. DOTRUSH_SHA256_<COMPONENT> goes with a DOTRUSH_REF override;
+# otherwise the pin's "sha256" entry, which describes the pin's own ref only. A release asset can be replaced after
+# the tag is cut, so a bundle with no known hash is not installed at all.
+dotrush_bundle_sha256() {
+  local component="$1" ref="$2" var expected="" pinned
+  var="DOTRUSH_SHA256_$(printf '%s' "$component" | tr '[:lower:]' '[:upper:]')"
+  expected="${!var:-}"
+  if [[ -z "$expected" ]]; then
+    pinned="$(dotrush_pin_value ref)" || exit 1
+    if [[ "$ref" == "$pinned" ]]; then
+      expected="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("sha256", {}).get(sys.argv[2], ""))' \
+        "$DOTRUSH_PIN_FILE" "$component" 2>/dev/null)" || dotrush_fail "cannot read \"sha256\" from $DOTRUSH_PIN_FILE"
+    fi
+  fi
+  [[ -n "$expected" ]] \
+    || dotrush_fail "no sha256 for the DotRush $component bundle of $ref: add it as \"sha256\": {\"$component\": \"<hex>\"} to $DOTRUSH_PIN_FILE, or set $var"
+  [[ "$expected" =~ ^[0-9a-f]{64}$ ]] \
+    || dotrush_fail "not a lowercase hex sha256 for the DotRush $component bundle: '$expected'"
+  printf '%s\n' "$expected"
+}
+
 dotrush_fetch_release() {
-  local component="$1" repo="$2" ref="$3" into="$4" url
+  local component="$1" repo="$2" ref="$3" into="$4" url expected actual
   command -v unzip >/dev/null 2>&1 || dotrush_fail "unzip is required to install DotRush"
+  expected="$(dotrush_bundle_sha256 "$component" "$ref")" || exit 1
   url="$(dotrush_bundle_url "$component" "$repo" "$ref")" || exit 1
   echo "dotrush-install: downloading ${url##*/} from release $ref" >&2
-  curl -fsSL --retry 3 -o "$into.zip" "$url" && unzip -q "$into.zip" -d "$into" >&2
+  curl -fsSL --retry 3 -o "$into.zip" "$url" || return 1
+  actual="$(python3 -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$into.zip")" \
+    || return 1
+  [[ "$actual" == "$expected" ]] \
+    || dotrush_fail "${url##*/} for $ref has sha256 $actual, not the expected $expected; nothing was installed"
+  unzip -q "$into.zip" -d "$into" >&2
 }
 
 # Builds a component into $5 as DotRush's own build does. Both checkouts are shallow, and the
