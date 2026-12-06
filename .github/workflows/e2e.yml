@@ -1,7 +1,8 @@
 name: e2e
 
-# The E2E tests run the CLI against the real DotRush server, which the pin builds from source (minutes), so they run
-# weekly, by hand, and on PRs that touch the code they exercise, not on every push. Not a required check.
+# The E2E tests run the CLI against the real DotRush server, built from source at the pin (about 15 s on the runner).
+# They run weekly, by hand, and on PRs that touch the code they exercise. Not a required check: a path-filtered
+# workflow never reports on other PRs, and four parallel servers may flake on a slow runner.
 on:
   schedule:
     - cron: "0 5 * * 1"
@@ -26,7 +27,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 45
     env:
-      SERVER_DIR: ${{ github.workspace }}/../dotrush-server
+      SERVER_DIR: ${{ runner.temp }}/dotrush-server
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,11 +35,6 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
-      # The server for one pin never changes; the installer skips a server already at the pinned ref.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.SERVER_DIR }}
-          key: dotrush-server-${{ runner.os }}-${{ hashFiles('plugins/dotrush/dotrush-version.json', 'plugins/dotrush/scripts/dotrush-install.sh') }}
       - run: bash plugins/dotrush/scripts/install-dotrush.sh server "$SERVER_DIR"
       - run: dotnet test --project tests/DotRushCli.Tests --filter-trait "Category=E2E"
         env:
