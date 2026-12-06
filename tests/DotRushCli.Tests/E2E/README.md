@@ -2,12 +2,12 @@
 
 The tests in this folder run the CLI against the real DotRush language server, with the checkout's
 `plugins/dotrush/bin/lsp-proxy.py` between the two. They are tagged `[Trait("Category", "E2E")]` and skip unless
-`DOTRUSH_E2E=1`, so a plain `dotnet test tests/DotRushCli.Tests` stays fast.
+`DOTRUSH_E2E=1`, so a plain `dotnet test --project tests/DotRushCli.Tests` stays fast.
 
 ## Run
 
 ```bash
-DOTRUSH_E2E=1 dotnet test tests/DotRushCli.Tests --filter Category=E2E
+DOTRUSH_E2E=1 dotnet test --project tests/DotRushCli.Tests --filter-trait "Category=E2E"
 ```
 
 ## Prerequisites

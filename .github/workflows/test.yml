@@ -21,4 +21,4 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: /usr/bin/python3 --version && /usr/bin/python3 -m unittest tests.test_profile_reports
-      - run: dotnet test tests/DotRushCli.Tests
+      - run: dotnet test --project tests/DotRushCli.Tests

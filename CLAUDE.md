@@ -10,9 +10,11 @@ Read `ARCHITECTURE.md` for the parts, the session dir and the fragile points bef
 
 - `python3 -m unittest tests.test_profile_reports` — proxy, installer, report tools, diagnostics script. The
   diagnostics tests build the CLI once with `dotnet`, so they need the .NET 10 SDK.
-- `dotnet test tests/DotRushCli.Tests` — CLI, wrapper and `SkillCommandTests`.
-- `DOTRUSH_E2E=1 dotnet test tests/DotRushCli.Tests --filter Category=E2E` — against the installed DotRush server;
-  skipped without the variable. See `tests/DotRushCli.Tests/E2E/README.md`.
+- `dotnet test --project tests/DotRushCli.Tests` — CLI, wrapper and `SkillCommandTests`. `global.json` opts
+  `dotnet test` into Microsoft.Testing.Platform, which xUnit v3 4.x requires: no positional path, no `--filter`.
+- `DOTRUSH_E2E=1 dotnet test --project tests/DotRushCli.Tests --filter-trait "Category=E2E"` — against the
+  installed DotRush server; skipped without the variable (exit 8, no test ran). See
+  `tests/DotRushCli.Tests/E2E/README.md`.
 
 ## Shipping a change
 
