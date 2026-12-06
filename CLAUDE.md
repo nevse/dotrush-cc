@@ -18,6 +18,9 @@ Read `ARCHITECTURE.md` for the parts, the session dir and the fragile points bef
 
 ## Shipping a change
 
+- `main` is what users install: the marketplace has no ref, so a version bump merged there reaches every user who
+  updates. The `protect-main` ruleset takes no direct push: a change goes in on a branch through a PR, with the
+  `test` check green, squash-merged (GitHub signs the squash; required signatures refuse a rebase merge).
 - A user-visible change bumps `version` in `plugins/dotrush/.claude-plugin/plugin.json`, adds an entry to
   `plugins/dotrush/CHANGELOG.md`, and updates `plugins/dotrush/README.md` (and the root `README.md` when its usage
   examples or file list change). A new skill also goes into both READMEs' file lists.
