@@ -26,8 +26,6 @@ jobs:
   e2e:
     runs-on: macos-latest
     timeout-minutes: 45
-    env:
-      SERVER_DIR: ${{ runner.temp }}/dotrush-server
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,8 +33,8 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
-      - run: bash plugins/dotrush/scripts/install-dotrush.sh server "$SERVER_DIR"
+      - run: bash plugins/dotrush/scripts/install-dotrush.sh server "$RUNNER_TEMP/dotrush-server"
       - run: dotnet test --project tests/DotRushCli.Tests --filter-trait "Category=E2E"
         env:
           DOTRUSH_E2E: "1"
-          DOTRUSH_E2E_SERVER: ${{ env.SERVER_DIR }}/DotRush.dll
+          DOTRUSH_E2E_SERVER: ${{ runner.temp }}/dotrush-server/DotRush.dll
