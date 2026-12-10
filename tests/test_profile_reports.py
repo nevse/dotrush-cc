@@ -3149,15 +3149,21 @@ class StartupConfigTests(unittest.TestCase):
 
     def sent(self):
         """Runs startup_config_inject in the workspace; returns the roslyn section it sent, or None, and sets
-        self.completed to whether it wrote load-completed."""
+        self.completed to whether it wrote load-completed. The gate must be released exactly when it was written."""
         script = (
             PROXY_IMPORT
             + "import io, json, os\n"
             "os.makedirs(proxy.WS_DIR, exist_ok=True)\n"
+            "class Gate:\n"
+            "    calls = []\n"
+            "    def __getattr__(self, name):\n"
+            "        return lambda: self.calls.append(name)\n"
+            "gate = Gate()\n"
             "sink = io.BytesIO()\n"
-            "search = proxy.startup_config_inject(sink)\n"
+            "search = proxy.startup_config_inject(sink, gate)\n"
             "search and search.join()\n"
             "data = sink.getvalue()\n"
+            "assert gate.calls == (['first_load_completed'] if os.path.exists(proxy.LOAD_COMPLETED_FILE) else []), gate.calls\n"
             "print(os.path.exists(proxy.LOAD_COMPLETED_FILE))\n"
             "print(json.dumps(json.loads(data.split(b'\\r\\n\\r\\n', 1)[1])['params']['settings']['dotrush']['roslyn'])"
             " if data else 'none')\n"
