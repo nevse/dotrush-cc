@@ -907,7 +907,8 @@ def startup_config_inject(child_stdin, gate=None):
     loads. A dotrush.config.json DotRush reads itself (from its cwd or its own dir) is left to do that.
 
     When that search finds no single one, DotRush's first load ends before it starts and says nothing, so the proxy
-    completes it here: load-completed lets dotrush-pick-project send its reload, and the gate stops holding requests.
+    completes it, from a thread this returns (None when it does not search): load-completed lets
+    dotrush-pick-project send its reload, and the gate stops holding requests.
     """
     roslyn = persisted_target()
     if roslyn is not None:
@@ -929,8 +930,18 @@ def startup_config_inject(child_stdin, gate=None):
         except (OSError, ValueError) as e:
             log(f"startup config inject failed: {e}")
             return
+    if roslyn:
+        return None
+    # The search walks the tree, a minute or more under a folder of large worktrees: off the client pump, which would
+    # hold `initialized` and every request behind it past Claude Code's 60 s timeout.
+    t = threading.Thread(target=complete_load_if_nothing_found, args=(gate,), daemon=True)
+    t.start()
+    return t
+
+
+def complete_load_if_nothing_found(gate):
     # shortcut: searches WORKSPACE, not the initialize workspaceFolders DotRush searches; Claude Code sends its cwd.
-    if not roslyn and loads_nothing_unchosen(WORKSPACE):
+    if loads_nothing_unchosen(WORKSPACE):
         log("startup: no single solution or project in the workspace; DotRush loads nothing, first load completed")
         mark_load_completed()
         if gate:

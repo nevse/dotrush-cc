@@ -1,5 +1,11 @@
 # Changelog
 
+### 0.9.4
+- The first C# LSP call of a session no longer times out after 60 s when Claude Code starts in a folder that holds
+  several large repos or worktrees and no project is chosen. The proxy's startup search for a single solution (0.9.2)
+  ran in the thread that passes Claude Code's messages to DotRush, so on a large tree it held `initialized` and every
+  request until it finished. It now runs beside it; requests wait at most 45 s for it, as for any first load.
+
 ### 0.9.3
 - A downloaded release bundle is checked against a sha256 before it is unzipped. The hashes go in
   `dotrush-version.json` as `"sha256": {"server": …, "diagnostics": …}` beside a release-tag pin, and describe that

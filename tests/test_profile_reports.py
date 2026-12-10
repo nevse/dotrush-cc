@@ -3155,7 +3155,8 @@ class StartupConfigTests(unittest.TestCase):
             + "import io, json, os\n"
             "os.makedirs(proxy.WS_DIR, exist_ok=True)\n"
             "sink = io.BytesIO()\n"
-            "proxy.startup_config_inject(sink)\n"
+            "search = proxy.startup_config_inject(sink)\n"
+            "search and search.join()\n"
             "data = sink.getvalue()\n"
             "print(os.path.exists(proxy.LOAD_COMPLETED_FILE))\n"
             "print(json.dumps(json.loads(data.split(b'\\r\\n\\r\\n', 1)[1])['params']['settings']['dotrush']['roslyn'])"
@@ -3237,6 +3238,30 @@ class StartupConfigTests(unittest.TestCase):
                                 capture_output=True, check=True)
         self.assertEqual(json.loads(result.stdout), ["$/setTrace", "initialize", "workspace/didChangeConfiguration",
                                                      "initialized", "initialize"])
+
+    def test_a_slow_solution_search_holds_nothing_back(self):
+        # Under a folder of large worktrees the search takes minutes; initialized and requests must not wait on it.
+        stream = b"".join(lsp_frame(m) for m in (
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
+            {"jsonrpc": "2.0", "method": "initialized", "params": {}},
+            {"jsonrpc": "2.0", "id": 2, "method": "workspace/symbol", "params": {"query": "A"}},
+        ))
+        script = (
+            PROXY_IMPORT
+            + "import io, json, threading\n"
+            "class Sink(io.BytesIO):\n"
+            "    def close(self): pass\n"
+            "proxy.loads_nothing_unchosen = lambda root: threading.Event().wait()\n"
+            "sink = Sink()\n"
+            "proxy.pump_client_to_server(sink)\n"
+            "print(json.dumps([json.loads(b).get('method') for b in sink.getvalue().split(b'\\r\\n\\r\\n')[1:] for b in [b.split(b'Content-Length')[0]]]))\n"
+        )
+        env = {**os.environ, "DOTRUSH_PROXY_LOG": "", "DOTRUSH_DATA_DIR": str(self.root),
+               "DOTRUSH_TARGET_FILE": str(self.target), "DOTRUSH_REAL_BIN": str(self.root / "server" / "DotRush.dll")}
+        result = subprocess.run([sys.executable, "-c", script], input=stream, cwd=self.workspace, env=env,
+                                capture_output=True, check=True, timeout=20)
+        self.assertEqual(json.loads(result.stdout), ["initialize", "workspace/didChangeConfiguration", "initialized",
+                                                     "workspace/symbol"])
 
     def test_a_dotrush_config_file_in_the_workspace_is_left_to_dotrush(self):
         (self.workspace / "dotrush.config.json").write_text('{"dotrush": {"roslyn": {}}}')

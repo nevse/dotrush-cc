@@ -26,6 +26,8 @@ paths:
   workspace, DotRush's first load returns before it starts and sends nothing at all (issue #20), so the proxy writes
   `load-completed` at startup itself (`loads_nothing_unchosen` mirrors DotRush's search; keep it in step with
   `WorkspaceService.GetProjectOrSolutionFiles`). Without that, `dotrush-pick-project.sh` never sends its reload.
+  That search runs in its own thread, never on the client pump: under a folder of large worktrees it takes over a
+  minute, and on the pump it held `initialized` and every request past Claude Code's 60 s timeout.
   `projects-loaded` (`0` at proxy start) says whether anything loaded; readers treat a missing file as an older proxy.
 - `load-completed` comes once per server, so it says nothing about a reload. The per-load signal is the end of
   DotRush's `$/progress` (it reports progress for workspace loads only): `workspace-loads` counts those, and
