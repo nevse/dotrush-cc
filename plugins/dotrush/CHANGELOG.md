@@ -1,5 +1,11 @@
 # Changelog
 
+### 0.9.5
+- When DotRush exits, the proxy writes the last 8 KiB of its stderr to `proxy.log` as `server stderr:` lines,
+  just before `proxy exit (server rc=N)`. A C# LSP call that fails with "Pending response rejected since
+  connection got disposed" means the server died mid-request, and the cause (an unhandled exception, out of memory)
+  used to reach only Claude Code, never the plugin's log.
+
 ### 0.9.4
 - The proxy no longer delays the first C# LSP call of a session by its own search when Claude Code starts in a
   folder that holds several large repos or worktrees and no project is chosen. Its startup search for a single
