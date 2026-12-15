@@ -402,6 +402,9 @@ Notes (learned while verifying this):
 - **Server or profiling tools didn't install** → run `dotrush-profile.sh tools` to see the pin and whether it downloads
   or builds. A download needs `curl`/`unzip`; a build needs `git` and a .NET SDK and keeps its log in
   `${CLAUDE_PLUGIN_DATA}/<component>-build.log`. Run `install-dotrush.sh server` (or `diagnostics`) by hand and inspect `proxy.log`.
+- **An LSP call fails with "Pending response rejected since connection got disposed"** → DotRush exited while the
+  call was pending; Claude Code starts it again, so the next call usually works. The end of the server's stderr is
+  in `proxy.log` as `server stderr:` lines before `proxy exit (server rc=N)`.
 - **Rename says "the running DotRush proxy predates the request channel"** (`session` shows
   `channel: unavailable (older proxy)`) → the language server started before the plugin was updated. Restart Claude
   Code. Diagnostics and project picking still work with the older proxy.

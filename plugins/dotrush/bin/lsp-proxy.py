@@ -118,6 +118,9 @@ EDITS_DIR = os.path.join(WS_DIR, "edits")
 # to answer.
 HOLD_SECONDS = float(os.environ.get("DOTRUSH_HOLD_SECONDS") or 45)
 
+# How much of DotRush's stderr the log keeps: only its end, written when the server exits.
+STDERR_TAIL_BYTES = 8192
+
 _log_lock = threading.Lock()
 _stdin_lock = threading.Lock()  # serializes writes into DotRush's stdin
 
@@ -560,11 +563,16 @@ def count_workspace_load():
 
 
 def pump_stderr(child_stderr):
+    """Passes DotRush's stderr on, and when it closes logs its end: why the server died, when it did."""
+    tail = b""
     while True:
         chunk = child_stderr.read(65536)
         if not chunk:
-            return
+            break
         os.write(2, chunk)
+        tail = (tail + chunk)[-STDERR_TAIL_BYTES:]
+    for line in tail.decode("utf-8", "replace").splitlines():
+        log(f"server stderr: {line}")
 
 
 def open_fifo_for_reading(path):
@@ -975,9 +983,10 @@ def main():
     diagnostics = DiagnosticsStore(DIAGNOSTICS_FILE)
     diagnostics.write()
     gate = RequestGate(child.stdin)
+    stderr_pump = threading.Thread(target=pump_stderr, args=(child.stderr,), daemon=True)
     for t in (
         threading.Thread(target=pump_client_to_server, args=(child.stdin, gate), daemon=True),
-        threading.Thread(target=pump_stderr, args=(child.stderr,), daemon=True),
+        stderr_pump,
         threading.Thread(target=injector, args=(child.stdin,), daemon=True),
         threading.Thread(target=diagnostics.flusher, daemon=True),
     ):
@@ -991,6 +1000,7 @@ def main():
                 child.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 child.kill()
+        stderr_pump.join(timeout=2)  # lets it log the server's last stderr before the proxy exits
         log(f"proxy exit (server rc={child.poll()})")
 
 

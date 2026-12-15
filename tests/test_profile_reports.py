@@ -2226,6 +2226,19 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertEqual(list(data["files"]), [b])
         self.assertIsInstance(data["updated"], float)
 
+    def test_server_stderr_is_passed_on_and_its_end_logged(self):
+        log = self.root / "proxy.log"
+        stream = b"early noise\n" * 2000 + b"Unhandled exception. System.OutOfMemoryException\n   at Foo()\n"
+        script = PROXY_IMPORT + "proxy.pump_stderr(sys.stdin.buffer)\n"
+        env = {**os.environ, "DOTRUSH_PROXY_LOG": str(log), "DOTRUSH_DATA_DIR": str(self.root), "DOTRUSH_SESSION_ID": "err"}
+        result = subprocess.run([sys.executable, "-c", script], input=stream, env=env, capture_output=True, check=True)
+
+        self.assertEqual(result.stderr, stream)
+        lines = log.read_text().splitlines()
+        self.assertTrue(lines[-2].endswith("server stderr: Unhandled exception. System.OutOfMemoryException"))
+        self.assertTrue(lines[-1].endswith("server stderr:    at Foo()"))
+        self.assertLess(len(lines), 2000)  # only the end is kept
+
     def test_proxy_forwards_errors_and_warnings_only_and_mirrors_every_severity(self):
         store = self.root / "diagnostics.json"
         a, b = "file:///src/A.cs", "file:///src/B.cs"
