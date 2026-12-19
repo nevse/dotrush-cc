@@ -1,3 +1,0 @@
-<!-- Intentionally empty: stops MSBuild importing a Directory.Build.props from the user's parent directories. -->
-<Project>
-</Project>
