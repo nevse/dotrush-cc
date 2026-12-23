@@ -7,6 +7,7 @@ recursive search whose pattern is only C# identifiers, in a C# workspace, and sa
 DotRush: the LSP tool's workspaceSymbol for the position, then findReferences and the rest. The hook also sees every
 LSP call: a search for the same name, in any command, passes once the session has asked the LSP since the denial, or
 on the third try, so a text match (a string, a comment) or a symbol the LSP cannot find is never locked out.
+The old name of a rename passes from its `rename apply` on: the LSP no longer knows it, and what is left is text.
 When this session's DotRush finished loading with no project and none was chosen (a folder holding several solutions,
 say), the LSP finds nothing: the hook then denies nothing and tells Claude once to pick a project with the
 dotrush-pick-project skill. The session's runtime dir comes from `dotrush-cli.sh session --dir`, the only session
@@ -37,6 +38,8 @@ STATE_MAX_AGE = 24 * 60 * 60
 # The CLI answers `session --dir` in well under a second once built; the hook itself has 10 s.
 CLI_TIMEOUT = 5
 PICK_SKILL = "dotrush:dotrush-pick-project"
+# An apply of a saved rename plan; the id is the CLI's (WorkspaceEditApplier.PlanIdPattern).
+RENAME_APPLY = re.compile(r"\brename\s+apply\s+([0-9a-f]{12})\b")
 GREP_PROGRAMS = {"grep", "egrep", "ugrep", "rg"}
 # grep and rg options that take a value as the next argument.
 VALUE_OPTIONS = {"-e", "-f", "-A", "-B", "-C", "-m", "--max-count", "-g", "--glob", "-t", "--type", "--include",
@@ -220,6 +223,19 @@ def loaded_no_project(ws_dir):
     return count == 0
 
 
+def open_renamed(state, plan_ids, ws_dir):
+    """Opens the search for the old name of each rename about to be applied. Read before the apply, which deletes the
+    plan; if the apply then fails, one search goes to text that could have gone to the LSP."""
+    for plan_id in plan_ids:
+        try:
+            with open(os.path.join(ws_dir, "edits", f"{plan_id}.json"), encoding="utf-8") as f:
+                name = json.load(f)["oldName"].lstrip("@")
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue
+        state.searches[name] = {"t": time.time(), "open": True}
+    state.save()
+
+
 def no_project_hint():
     return (
         "dotrush: the DotRush C# language server in this session has loaded no project: none was chosen, and the "
@@ -291,7 +307,12 @@ def decide(hook_input, state_dir):
     if tool == "Grep":
         searches = [grep_search(tool_input)]
     elif tool == "Bash":
-        searches = bash_searches(tool_input.get("command") or "")
+        command = tool_input.get("command") or ""
+        plan_ids = RENAME_APPLY.findall(command)
+        ws_dir = session_dir(state_dir, cwd) if plan_ids else None
+        if ws_dir:
+            open_renamed(SessionState(state_dir, session), plan_ids, ws_dir)
+        searches = bash_searches(command)
     else:
         return None
     for pattern, filters, paths in searches:

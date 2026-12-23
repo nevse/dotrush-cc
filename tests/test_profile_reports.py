@@ -3159,6 +3159,25 @@ class LspFirstHookTests(unittest.TestCase):
         self.assertIsNone(self.hook("Grep", {"pattern": "SaveChanges"}))
         self.assertIsNotNone(self.hook("Grep", {"pattern": "SaveChanges|ToMinor"}), "ToMinor was never denied")
 
+    def test_the_old_name_of_an_applied_rename_can_be_searched(self):
+        (self.ws / "edits").mkdir(parents=True)
+        (self.ws / "edits" / "0123456789ab.json").write_text(json.dumps({"oldName": "ToMinor", "newName": "ToCents"}))
+        search = {"command": "git grep -nw 'ToMinor' -- src"}
+        self.assertIsNone(self.hook("Bash", {"command": '"/p/scripts/dotrush-cli.sh" rename apply 0123456789ab'}))
+        self.assertIsNone(self.hook("Bash", search))
+        self.assertIsNone(self.hook("Grep", {"pattern": "ToMinor"}))
+        self.assertIsNotNone(self.hook("Grep", {"pattern": "ToCents"}), "only the old name is opened")
+        self.assertIsNotNone(self.hook("Bash", search, session="s2"))
+
+    def test_a_rename_whose_plan_cannot_be_read_opens_nothing_and_does_not_fail(self):
+        (self.ws / "edits").mkdir(parents=True)
+        for content in ("not json", "[]", '{"oldName": null}', "{}"):
+            with self.subTest(content):
+                (self.ws / "edits" / "0123456789ab.json").write_text(content)
+                command = "dotrush-cli.sh rename apply 0123456789ab && git grep ToMinor"
+                self.assertIsNotNone(self.hook("Bash", {"command": command}, session=content))
+        self.assertIsNone(self.hook("Bash", {"command": "dotrush-cli.sh rename apply ffffffffffff"}))
+
     def test_a_search_goes_through_on_the_third_try_without_an_lsp_call(self):
         search = {"pattern": "ToMinor"}
         self.assertIsNotNone(self.hook("Grep", search))

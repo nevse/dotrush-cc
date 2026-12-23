@@ -30,7 +30,8 @@ User-facing behavior is in `plugins/dotrush/README.md`; this file covers how the
   declaration keyword or before `(`), in C# scope (a C# filter or file, or a workspace holding a project), is denied
   with the LSP tool's `workspaceSymbol` query and the operations to use at its result. It also runs on every LSP
   call and counts them per session in `lsp-first/` under the data dir: a later search for a denied name, in any
-  command, passes once an LSP call came after the denial, or on the third try. When the session's DotRush finished
+  command, passes once an LSP call came after the denial, or on the third try. On a Bash `rename apply <plan-id>` it
+  reads `oldName` from `edits/<plan-id>.json` and opens that name, which the LSP no longer knows. When the session's DotRush finished
   loading with no project and none was chosen (`dotrush-cli.sh session --dir`, then `load-completed`, no
   `target.json`, 0 projects), it denies nothing and adds, once per session, `additionalContext` telling Claude to run
   `dotrush-pick-project`. It runs the CLI with `DOTRUSH_CLI_NO_BUILD`, so it never builds. Any failure prints nothing.

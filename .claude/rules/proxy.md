@@ -62,6 +62,7 @@ paths:
 - `bin/lsp-first.py` (the PreToolUse hook) must never block on its own failure: any error prints nothing, and a
   search it cannot record is let through, since a denied search with no record could never get through.
   It finds the session dir only through `dotrush-cli.sh session --dir` with `DOTRUSH_CLI_NO_BUILD` (a build would
-  outlast the hook's 10 s), and when DotRush loaded nothing with nothing chosen it denies nothing and hints once.
+  outlast the hook's 10 s). It reads `oldName` from a rename plan, so keep that key and the plan-id format in step
+  with `WorkspaceEditApplier`; and when DotRush loaded nothing with nothing chosen it denies nothing and hints once.
 - Tests: `InjectorTests`, `DiagnosticsTests`, `RequestGateTests` and `LspFirstHookTests` in `tests/test_profile_reports.py`; the channel end to end in
   `tests/DotRushCli.Tests/E2E`.
