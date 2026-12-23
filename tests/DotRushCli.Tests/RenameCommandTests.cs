@@ -726,46 +726,46 @@ public sealed class RenameCommandTests : IDisposable
         return [.. edits];
     }
 
-    IReadOnlyList<JsonObject> DidOpens() =>
+    IReadOnlyList<JsonObject> DidCloses() =>
         [.. proxy.Lines
             .Select(line => { try { return JsonNode.Parse(line) as JsonObject; } catch (System.Text.Json.JsonException) { return null; } })
             .OfType<JsonObject>()
-            .Where(message => message["method"]?.GetValue<string>() == "textDocument/didOpen")];
+            .Where(message => message["method"]?.GetValue<string>() == "textDocument/didClose")];
 
-    // The didOpen notifications once count of them reached the proxy (or whatever arrived within 5 s). The ping
+    // The didClose notifications once count of them reached the proxy (or whatever arrived within 5 s). The ping
     // afterwards makes an extra notification visible: it can only be recorded before the ping is.
-    IReadOnlyList<JsonObject> WaitForDidOpens(int count)
+    IReadOnlyList<JsonObject> WaitForDidCloses(int count)
     {
         var deadline = DateTime.UtcNow.AddSeconds(5);
-        while (DidOpens().Count < count && DateTime.UtcNow < deadline)
+        while (DidCloses().Count < count && DateTime.UtcNow < deadline)
         {
             Thread.Sleep(20);
         }
         proxy.Ping();
-        return DidOpens();
+        return DidCloses();
     }
 
-    void AssertNoDidOpen()
+    void AssertNoDidClose()
     {
         proxy.Ping();
-        Assert.Empty(DidOpens());
+        Assert.Empty(DidCloses());
     }
 
-    static void AssertDidOpen(string uri, JsonObject message) =>
+    static void AssertDidClose(string uri, JsonObject message) =>
         Assert.True(JsonNode.DeepEquals(new JsonObject
         {
             ["jsonrpc"] = "2.0",
-            ["method"] = "textDocument/didOpen",
+            ["method"] = "textDocument/didClose",
             ["params"] = new JsonObject
             {
-                ["textDocument"] = new JsonObject { ["uri"] = uri, ["languageId"] = "csharp", ["version"] = 0, ["text"] = "" },
+                ["textDocument"] = new JsonObject { ["uri"] = uri },
             },
         }, message), message.ToJsonString());
 
     bool PlanExists(string planId) => File.Exists(Path.Combine(EditsDir, planId + ".json"));
 
     [Fact]
-    public void Apply_writes_the_files_prints_them_and_sends_one_didOpen_per_changed_file()
+    public void Apply_writes_the_files_prints_them_and_sends_one_didClose_per_changed_file()
     {
         var greeter = WriteFile("Greeter.cs", GreeterText);
         var app = WriteFile("App.cs", AppText);
@@ -777,10 +777,10 @@ public sealed class RenameCommandTests : IDisposable
         Assert.Equal($"renamed Greeter to Welcomer: 3 edits in 2 files\n{app}\n{greeter}\n", result.Stdout);
         Assert.Equal(Renamed(GreeterText), File.ReadAllText(greeter));
         Assert.Equal(Renamed(AppText), File.ReadAllText(app));
-        var didOpens = WaitForDidOpens(2);
-        Assert.Equal(2, didOpens.Count);
-        AssertDidOpen(UriOf(app), didOpens[0]);
-        AssertDidOpen(UriOf(greeter), didOpens[1]);
+        var didCloses = WaitForDidCloses(2);
+        Assert.Equal(2, didCloses.Count);
+        AssertDidClose(UriOf(app), didCloses[0]);
+        AssertDidClose(UriOf(greeter), didCloses[1]);
         Assert.Empty(SavedPlans());
     }
 
@@ -799,10 +799,10 @@ public sealed class RenameCommandTests : IDisposable
 
         Assert.Equal((0, ""), (result.Exit, result.Stderr));
         Assert.Equal($"renamed Greeter to Welcomer: 3 edits in 2 files\n{linkedApp}\n{linkedGreeter}\n", result.Stdout);
-        var didOpens = WaitForDidOpens(2);
-        Assert.Equal(2, didOpens.Count);
-        AssertDidOpen(UriOf(linkedApp), didOpens[0]);
-        AssertDidOpen(UriOf(linkedGreeter), didOpens[1]);
+        var didCloses = WaitForDidCloses(2);
+        Assert.Equal(2, didCloses.Count);
+        AssertDidClose(UriOf(linkedApp), didCloses[0]);
+        AssertDidClose(UriOf(linkedGreeter), didCloses[1]);
         Assert.NotEqual(UriOf(linkedGreeter), UriOf(Posix.RealPath(linkedGreeter)!));
         Assert.Equal(Renamed(GreeterText), File.ReadAllText(Path.Combine(proxy.Workspace, "Greeter.cs")));
         Assert.True(new FileInfo(link).LinkTarget is not null);
@@ -821,11 +821,11 @@ public sealed class RenameCommandTests : IDisposable
         var result = proxy.Run("rename", "apply", planId);
 
         Assert.Equal((0, ""), (result.Exit, result.Stderr));
-        AssertDidOpen(UriOf(Posix.RealPath(greeter)!), Assert.Single(WaitForDidOpens(1)));
+        AssertDidClose(UriOf(Posix.RealPath(greeter)!), Assert.Single(WaitForDidCloses(1)));
     }
 
     [Fact]
-    public void Apply_refuses_a_file_changed_since_preview_writes_nothing_and_sends_no_didOpen()
+    public void Apply_refuses_a_file_changed_since_preview_writes_nothing_and_sends_no_didClose()
     {
         var greeter = WriteFile("Greeter.cs", GreeterText);
         var app = WriteFile("App.cs", AppText);
@@ -838,7 +838,7 @@ public sealed class RenameCommandTests : IDisposable
             (1, "", $"dotrush-cli: {Posix.RealPath(app)} changed since preview; run rename preview again\n"), result);
         Assert.Equal(GreeterText, File.ReadAllText(greeter));
         Assert.Equal(AppText + "// edited\n", File.ReadAllText(app));
-        AssertNoDidOpen();
+        AssertNoDidClose();
         Assert.True(PlanExists(planId));
     }
 
@@ -856,17 +856,17 @@ public sealed class RenameCommandTests : IDisposable
         Assert.Contains("apply with --outside-workspace", refused.Stderr);
         Assert.Equal(GreeterText, File.ReadAllText(greeter));
         Assert.Equal(GreeterText, File.ReadAllText(generated));
-        AssertNoDidOpen();
+        AssertNoDidClose();
 
         var applied = proxy.Run("rename", "apply", "--outside-workspace", planId);
 
         Assert.Equal((0, ""), (applied.Exit, applied.Stderr));
         Assert.Equal(Renamed(GreeterText), File.ReadAllText(greeter));
         Assert.Equal(Renamed(GreeterText), File.ReadAllText(generated));
-        var didOpens = WaitForDidOpens(2);
-        Assert.Equal(2, didOpens.Count);
-        AssertDidOpen(UriOf(greeter), didOpens[0]);
-        AssertDidOpen(UriOf(generated), didOpens[1]);
+        var didCloses = WaitForDidCloses(2);
+        Assert.Equal(2, didCloses.Count);
+        AssertDidClose(UriOf(greeter), didCloses[0]);
+        AssertDidClose(UriOf(generated), didCloses[1]);
     }
 
     [Theory]
@@ -896,7 +896,7 @@ public sealed class RenameCommandTests : IDisposable
         Assert.Equal((1, ""), (result.Exit, result.Stdout));
         Assert.StartsWith("dotrush-cli: ", result.Stderr);
         Assert.Equal(GreeterText, File.ReadAllText(greeter));
-        AssertNoDidOpen();
+        AssertNoDidClose();
         Assert.True(PlanExists(planId));
     }
 
@@ -962,13 +962,13 @@ public sealed class RenameCommandTests : IDisposable
         Assert.Contains($"changed: {Posix.RealPath(app)}; unchanged: {realGreeter}", stderr.ToString());
         Assert.Equal(Renamed(AppText), File.ReadAllText(app));
         Assert.Equal(GreeterText, File.ReadAllText(greeter));
-        AssertDidOpen(UriOf(app), Assert.Single(WaitForDidOpens(1)));
+        AssertDidClose(UriOf(app), Assert.Single(WaitForDidCloses(1)));
         // The changed file no longer matches the plan's hashes, so the plan is gone rather than left to fail.
         Assert.False(PlanExists(planId));
     }
 
     [Fact]
-    public void A_failing_move_whose_didOpen_cannot_be_written_reports_both()
+    public void A_failing_move_whose_didClose_cannot_be_written_reports_both()
     {
         using var deaf = new FakeProxy(withReader: false);
         var app = Path.Combine(deaf.Workspace, "App.cs");
@@ -1006,7 +1006,7 @@ public sealed class RenameCommandTests : IDisposable
     }
 
     [Fact]
-    public void A_didOpen_that_cannot_be_written_after_apply_is_reported_with_the_changed_files()
+    public void A_didClose_that_cannot_be_written_after_apply_is_reported_with_the_changed_files()
     {
         using var deaf = new FakeProxy(withReader: false);
         var greeter = Path.Combine(deaf.Workspace, "Greeter.cs");

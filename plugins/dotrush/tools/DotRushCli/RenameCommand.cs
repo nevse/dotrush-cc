@@ -56,7 +56,7 @@ public static partial class RenameCommand
             return Usage(context, null, ApplySynopsis);
         }
 
-        // Readiness first: a proxy that cannot pass on the didOpen notifications must not see files changed.
+        // Readiness first: a proxy that cannot pass on the didClose notifications must not see files changed.
         var ready = Session.RequireChannel(context, out var session);
         if (ready != ExitCode.Success)
         {
@@ -82,7 +82,7 @@ public static partial class RenameCommand
         {
             Fail(context, e.Message);
             // A move that failed part way still changed some files: DotRush must re-read those like any other.
-            if (e.Changed.Count > 0 && OpenAgain(channel, plan, e.Changed) is { } problem)
+            if (e.Changed.Count > 0 && ReloadFromDisk(channel, plan, e.Changed) is { } problem)
             {
                 Fail(context, NotToldMessage(problem));
             }
@@ -96,28 +96,26 @@ public static partial class RenameCommand
         {
             context.Stdout.WriteLine(DisplayPath(plan, path));
         }
-        if (OpenAgain(channel, plan, changed) is { } failure)
+        if (ReloadFromDisk(channel, plan, changed) is { } failure)
         {
             return Fail(context, NotToldMessage(failure));
         }
         return ExitCode.Success;
     }
 
-    // Sends textDocument/didOpen for each path under the URI DotRush knows it by, as one batch through a single
-    // FIFO open (see LspChannel.WriteLines for the retry). DotRush re-reads an opened document from disk and ignores
-    // the text; its own file watcher misses an edit that keeps the file size. Returns why the batch could not be
-    // written, else null — in which case some of its lines may still have arrived.
-    static string? OpenAgain(LspChannel channel, EditPlan plan, IEnumerable<string> paths) =>
+    // Sends textDocument/didClose for each path under the URI DotRush knows it by, as one batch through a single
+    // FIFO open (see LspChannel.WriteLines for the retry). DotRush re-reads a closed document from disk, whether or
+    // not it was open; didOpen would need the whole text, which may not fit one FIFO write. Its own file watcher
+    // misses an edit that keeps the file size. Returns why the batch could not be written, else null — in which case
+    // some of its lines may still have arrived.
+    static string? ReloadFromDisk(LspChannel channel, EditPlan plan, IEnumerable<string> paths) =>
         channel.NotifyAll([.. paths.Select(path => (
-            Method: "textDocument/didOpen",
+            Method: "textDocument/didClose",
             Parameters: (JsonNode?)new JsonObject
             {
                 ["textDocument"] = new JsonObject
                 {
                     ["uri"] = plan.UriOf(path),
-                    ["languageId"] = "csharp",
-                    ["version"] = 0,
-                    ["text"] = "",
                 },
             }))]);
 

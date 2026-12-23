@@ -28,3 +28,5 @@ paths:
 - `rename apply` refuses before replacing the first file, or names exactly which files changed. Keep every new
   refusal ahead of the first move.
 - E2E tests (`[Trait("Category", "E2E")]`) skip without `DOTRUSH_E2E=1`; see `tests/DotRushCli.Tests/E2E/README.md`.
+- After changing files, tell DotRush with `textDocument/didClose`: it then reads the file from disk. Since DotRush
+  `596fbd1` `didOpen` takes the text it carries, so one with an empty text blanks the document in the server.

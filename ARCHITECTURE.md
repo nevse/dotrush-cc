@@ -120,7 +120,8 @@ restarts. A proxy start prunes `sess-*` dirs whose `pid` is dead.
 - **Rename.** `preview` sends `textDocument/rename`, reads `WorkspaceEdit.changes`, checks that each edited
   identifier reads as the old name before and the new name after, and saves a plan with a sha256 per file.
   `apply` re-hashes every file and refuses any change. It writes each file to `*.dotrush-cc.tmp` (BOM, line endings
-  and mode kept), moves them all into place, then sends one `didOpen` batch under the URIs DotRush used.
+  and mode kept), moves them all into place, then sends one `didClose` batch under the URIs DotRush used, on which
+  DotRush re-reads them from disk.
 - **Install.** On start the proxy compares `server/.dotrush-ref` with the pin and runs the installer when they
   differ, capturing its output so none reaches the LSP stdout. The installer downloads release bundles when the
   ref's release ships both, otherwise builds both components from source. It stages beside the target and swaps

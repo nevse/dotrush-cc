@@ -125,7 +125,7 @@ public sealed class LspChannel(SessionState session)
     // is retried once with the WHOLE batch through a new open: the lines written before the failure went into a pipe
     // whose reader was closing, so nothing says they were read. The failed stream stays open until the new open
     // returns, because the kernel frees a pipe's unread data once it has neither reader nor writer. Resending is
-    // safe for the batches sent here: a didOpen only makes DotRush re-read the file, and a request is one line, so a
+    // safe for the batches sent here: a didClose only makes DotRush re-read the file, and a request is one line, so a
     // failure means none of it was written. Throws when the retry fails too.
     public static void WriteLines(Func<Stream> open, IReadOnlyList<byte[]> lines)
     {

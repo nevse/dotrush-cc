@@ -49,9 +49,9 @@ public sealed partial class RenameE2ETests : IAsyncLifetime
     }
 
     // Welcome is as long as Greeter, so the renamed files keep their size. DotRush's watcher asks for FileName,
-    // DirectoryName and Size only, and apply sends didOpen so DotRush re-reads such an edit. On macOS the watcher
+    // DirectoryName and Size only, and apply sends didClose so DotRush re-reads such an edit. On macOS the watcher
     // reports same-size writes too (a probe showed an in-place write picked up within 5 s), so hover alone cannot
-    // tell which re-read happened here: the test checks the outcome, and the proxy log for apply's didOpens.
+    // tell which re-read happened here: the test checks the outcome, and the proxy log for apply's didCloses.
     [Theory]
     [InlineData("Welcomer")]
     [InlineData("Welcome")]
@@ -63,7 +63,7 @@ public sealed partial class RenameE2ETests : IAsyncLifetime
         var apply = server.RunCli("rename", "apply", PlanId(preview.Stdout));
         Assert.True(apply.Exit == 0, Describe("apply", apply));
         Assert.Equal(newName.Length == "Greeter".Length, new FileInfo(server.GreeterPath).Length == sizeBefore);
-        Assert.True(await InjectedDidOpensAsync(2), $"expected 2 injected didOpen notifications{server.Diagnostics()}");
+        Assert.True(await InjectedDidClosesAsync(2), $"expected 2 injected didClose notifications{server.Diagnostics()}");
 
         foreach (var (path, needle) in new[] { (server.GreeterPath, "class " + newName), (server.AppPath, "new " + newName) })
         {
@@ -118,16 +118,16 @@ public sealed partial class RenameE2ETests : IAsyncLifetime
         return preview;
     }
 
-    // Waits up to 5 s for the proxy to log count textDocument/didOpen notifications injected through its FIFO. The
-    // fixture's own didOpens go through stdin, so every injected one came from the CLI.
-    async Task<bool> InjectedDidOpensAsync(int count)
+    // Waits up to 5 s for the proxy to log count textDocument/didClose notifications injected through its FIFO. The
+    // fixture sends none, so every one came from the CLI.
+    async Task<bool> InjectedDidClosesAsync(int count)
     {
         var log = Path.Combine(server.SessionDir, "proxy.log");
         var deadline = DateTime.UtcNow.AddSeconds(5);
         while (true)
         {
             var injected = File.Exists(log)
-                ? File.ReadAllLines(log).Count(line => InjectedDidOpen().IsMatch(line))
+                ? File.ReadAllLines(log).Count(line => InjectedDidClose().IsMatch(line))
                 : 0;
             if (injected == count || DateTime.UtcNow >= deadline)
             {
@@ -153,6 +153,6 @@ public sealed partial class RenameE2ETests : IAsyncLifetime
     private static partial Regex PlanLine();
 
     // The proxy's log line for a notification injected through its FIFO, whatever padding it uses.
-    [GeneratedRegex(@"INJECT -> notif\s+textDocument/didOpen\b")]
-    private static partial Regex InjectedDidOpen();
+    [GeneratedRegex(@"INJECT -> notif\s+textDocument/didClose\b")]
+    private static partial Regex InjectedDidClose();
 }

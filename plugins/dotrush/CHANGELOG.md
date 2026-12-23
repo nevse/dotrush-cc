@@ -1,5 +1,13 @@
 # Changelog
 
+### 0.9.8
+- The pin moves to DotRush `596fbd1` (22 December 2026): `findReferences` includes the declaration (DotRush #231),
+  source generators built into the .NET 11.0.101 SDK load (#233), and the server moves to Roslyn 5.12. It has no
+  release, so the server and the profiling tools are built from source once more on first use.
+- `rename apply` tells DotRush about changed files with `textDocument/didClose` instead of an empty `didOpen`. From this
+  pin on DotRush takes the text a `didOpen` carries, so the empty one would have left it seeing empty files. With an
+  older server set through `DOTRUSH_REAL_BIN` or `DOTRUSH_REF`, only DotRush's own file watcher notices the rename.
+
 ### 0.9.7
 - After `rename apply`, a search for the old name goes through at once (#33). The rename skill asks for that search, to
   find the name in strings, comments and non-C# files, and the LSP-first hook denied it until an unrelated LSP call.
