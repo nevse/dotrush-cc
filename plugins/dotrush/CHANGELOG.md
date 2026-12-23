@@ -1,5 +1,9 @@
 # Changelog
 
+### 0.9.7
+- After `rename apply`, a search for the old name goes through at once (#33). The rename skill asks for that search, to
+  find the name in strings, comments and non-C# files, and the LSP-first hook denied it until an unrelated LSP call.
+
 ### 0.9.6
 - With no project chosen and no single solution or project in the workspace, a C# LSP call fails at once with "DotRush
   has no C# project loaded … Run the `dotrush:dotrush-pick-project` skill" (#30), instead of "No symbols found" or a
