@@ -3451,7 +3451,7 @@ class InjectorTests(unittest.TestCase):
         # A redirect into the path before the injector made the FIFO leaves a regular file. Read as the FIFO, it
         # would reach end of file on every pass and its lines would go to the server again and again.
         out = self.run_proxy_script(
-            "import stat\n"
+            "import pathlib, stat\n"
             "path = os.path.join(proxy.WS_DIR, 'inject.fifo'); proxy.FIFO_PATH = path\n"
             "os.makedirs(proxy.WS_DIR, exist_ok=True)\n"
             "open(path, 'w').write('{\"method\":\"stale\"}\\n')\n"
@@ -3462,7 +3462,7 @@ class InjectorTests(unittest.TestCase):
             "sink = Sink()\n"
             "threading.Thread(target=proxy.injector, args=(sink,), daemon=True).start()\n"
             "deadline = time.time() + 10\n"
-            "while not stat.S_ISFIFO(os.lstat(path).st_mode) and time.time() < deadline:\n"
+            "while not pathlib.Path(path).is_fifo() and time.time() < deadline:  # missing between unlink and mkfifo\n"
             "    time.sleep(0.01)\n"
             "w = os.open(path, os.O_WRONLY); os.write(w, b'{\"method\":\"fresh\"}\\n'); os.close(w)\n"
             "while b'fresh' not in sink.data and time.time() < deadline:\n"

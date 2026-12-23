@@ -29,6 +29,29 @@ public sealed partial class RequestChannelE2ETests(DotRushServerFixture server) 
             && text.StartsWith(LspChannel.IdPrefix, StringComparison.Ordinal));
     }
 
+    // DotRush#231: findReferences shows where the symbol is declared only when the server honours includeDeclaration.
+    [Fact]
+    public async Task References_include_the_declaration_when_asked()
+    {
+        Assert.SkipUnless(DotRushServerFixture.Enabled, DotRushServerFixture.SkipReason);
+        var (line, character) =
+            DotRushServerFixture.PositionOf(File.ReadAllText(server.GreeterPath), "class Greeter", "class ".Length);
+        foreach (var include in new[] { false, true })
+        {
+            var parameters = new JsonObject
+            {
+                ["textDocument"] = new JsonObject { ["uri"] = DotRushServerFixture.Uri(server.GreeterPath) },
+                ["position"] = new JsonObject { ["line"] = line, ["character"] = character },
+                ["context"] = new JsonObject { ["includeDeclaration"] = include },
+            };
+            var result = await server.RunCliUntilAsync(r => r.Stdout.Contains("App.cs"), TimeSpan.FromSeconds(60),
+                "request", "textDocument/references", parameters.ToJsonString());
+
+            Assert.Contains("App.cs", result.Stdout);
+            Assert.Equal(include, result.Stdout.Contains("Greeter.cs"));
+        }
+    }
+
     [Fact]
     public void Session_through_the_real_wrapper_reports_a_running_loaded_proxy_with_the_channel()
     {

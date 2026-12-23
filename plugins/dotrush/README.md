@@ -42,7 +42,7 @@ The DotRush version this plugin version uses is pinned in `dotrush-version.json`
 ```json
 {
   "repository": "JaneySprings/DotRush",
-  "ref": "8a8407756dd07dc5010f6d61000a6626939bb38d"
+  "ref": "596fbd192aaba4d937fb97e0c1b8e6903ac2ecdf"
 }
 ```
 
@@ -57,10 +57,10 @@ it by `install-dotrush.sh`, the same way and from the same place:
   a .NET 10 SDK, a few minutes per component). Both are `dotnet publish`ed as DotRush's `build.cake` does
   before its `pack` step zips them into those bundles.
 
-The pin is DotRush commit `8a84077` (9 November 2026), past the 2026.09 release: its `dotnet-trace` has
+The pin is DotRush commit `596fbd1` (22 December 2026), past the 2026.11 release: its `dotnet-trace` has
 `--format Json`, whose allocation profile `alloc-report` reads, its document symbols include records, event fields and
 operators (DotRush #213) and keep type parameters (`Result<T>`, #218), its hover markdown is clean (#214), and its
-`dotnet-trace` writes the GC analysis `gc-report` reads (#230). From `56ecb0a` on, DotRush has its own JSON-RPC layer
+`dotnet-trace` writes the GC analysis `gc-report` reads (#230), and `findReferences` includes the declaration (#231). From `56ecb0a` on, DotRush has its own JSON-RPC layer
 in place of the LanguageServer.Framework submodule. It has no release yet, so both components are built from source on
 first use; move the pin to the next release tag once it ships, with the two bundles' sha256s
 (`shasum -a 256 DotRush.Bundle.*.zip`), and the bundles are downloaded again.
@@ -267,7 +267,7 @@ diff, and applies it only after you confirm.
   C# identifier; a reserved keyword needs `@`. `--timeout N` (default 60 s) bounds the wait for DotRush.
 - `apply` re-checks every file's hash and refuses if any changed since the preview, writing nothing. It writes each
   file to a temp file (keeping BOM, line endings and file mode; a symlink's target is written), then moves all of
-  them into place, and sends `textDocument/didOpen` for each changed file so DotRush re-reads it from disk. It prints
+  them into place, and sends `textDocument/didClose` for each changed file so DotRush re-reads it from disk. It prints
   `renamed <Old> to <New>: N edits in M files` and the changed paths. Every refusal happens before the first file is
   replaced; if a move itself fails (permissions, a full disk), it reports which files changed and which did not,
   drops the plan and exits 1.
@@ -350,7 +350,7 @@ response that arrives within a second, and exits 3. Response files older than 10
 `request` or `rename preview` starts. Before sending, it requires a running proxy, `responses/`, and `load-completed`, and
 names the next step when one is missing (run a C# LSP operation, restart Claude Code, or pick a project). A write
 that fails with a broken pipe (the proxy's read end is gone) is retried once, with the whole batch through a new
-open; `rename apply` sends all its `didOpen` notifications as one such batch. The CLI has no delivery receipt for a
+open; `rename apply` sends all its `didClose` notifications as one such batch. The CLI has no delivery receipt for a
 notification: a line is lost only if the proxy exits before reading it, and then DotRush is gone with it.
 
 ### DotRush-specific injectable notifications
