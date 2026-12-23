@@ -102,8 +102,9 @@ restarts. A proxy start prunes `sess-*` dirs whose `pid` is dead.
   or `shutdown`) from proxy start until `dotrush/loadCompleted`, and during a reload from `$/progress` begin to
   end, then sends them; frames after a held one wait behind it to keep their order. It gives up after
   `HOLD_SECONDS` (45; Claude Code times a request out at 60) and holds nothing more until that load ends.
-  With no project chosen and none found, or the search still running when the hold ends, the gate answers requests
-  with an error naming `dotrush-pick-project` (`no_project`) until `target.json` exists or DotRush starts a load.
+  With no project chosen and none found, the gate answers requests with an error naming `dotrush-pick-project`
+  (`no_project`) until `target.json` exists or DotRush starts a load; while the search still runs when the hold ends,
+  with one that says to ask again.
   Channel requests from the FIFO are not held: the CLI checks the load itself.
 - **Injection.** One JSON-RPC message per FIFO line; the injector adds `jsonrpc`, frames it and writes it under
   `_stdin_lock`. Notifications only; requests go through the channel.

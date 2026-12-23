@@ -120,11 +120,12 @@ EDITS_DIR = os.path.join(WS_DIR, "edits")
 HOLD_SECONDS = float(os.environ.get("DOTRUSH_HOLD_SECONDS") or 45)
 
 # What the proxy answers Claude Code's requests with while no project is chosen and none is loading (RequestGate).
-PICK_PROJECT = "Run the `dotrush:dotrush-pick-project` skill to choose the solution or project to load, then ask again."
 NO_PROJECT_FOUND = ("DotRush has no C# project loaded: none was chosen, and the workspace has no single solution or "
-                    "project to load on its own. " + PICK_PROJECT)
-STILL_SEARCHING = ("DotRush has no C# project loaded yet: none was chosen, and the search of the workspace for a single "
-                   "solution or project is still running. " + PICK_PROJECT)
+                    "project to load on its own. Run the `dotrush:dotrush-pick-project` skill to choose the solution or "
+                    "project to load, then ask again.")
+# Does not send Claude to pick a project: the search may yet find the single one DotRush loads on its own.
+STILL_SEARCHING = ("DotRush is still searching this large workspace for a single solution or project to load. Wait a "
+                   "minute and ask again.")
 
 # How much of DotRush's stderr the log keeps: only its end, written when the server exits.
 STDERR_TAIL_BYTES = 8192
@@ -286,7 +287,7 @@ class RequestGate:
         self.first_load_done = False
         self.reloading = False
         self.gave_up = False
-        self.no_project = None  # the error message; set by startup_config_inject and complete_load_if_nothing_found
+        self.no_project = None  # the error message; see set_no_project
         self.load_seen = False
 
     def loading(self):
@@ -307,6 +308,11 @@ class RequestGate:
         with self.cond:
             self.first_load_done = True
             self._settle()
+
+    def set_no_project(self, message):
+        """Called by the startup search, from its own thread: STILL_SEARCHING, then NO_PROJECT_FOUND or None."""
+        with self.cond:
+            self.no_project = message
 
     def load_started(self):
         with self.cond:
@@ -984,7 +990,7 @@ def startup_config_inject(child_stdin, gate=None):
     # The search walks the tree, a minute or more under a folder of large worktrees: off the client pump, which would
     # hold `initialized` and every request behind it past Claude Code's 60 s timeout.
     if gate:
-        gate.no_project = STILL_SEARCHING
+        gate.set_no_project(STILL_SEARCHING)
     t = threading.Thread(target=complete_load_if_nothing_found, args=(gate,), daemon=True)
     t.start()
     return t
@@ -994,7 +1000,7 @@ def complete_load_if_nothing_found(gate):
     # shortcut: searches WORKSPACE, not the initialize workspaceFolders DotRush searches; Claude Code sends its cwd.
     nothing = loads_nothing_unchosen(WORKSPACE)
     if gate:
-        gate.no_project = NO_PROJECT_FOUND if nothing else None
+        gate.set_no_project(NO_PROJECT_FOUND if nothing else None)
     if nothing:
         log("startup: no single solution or project in the workspace; DotRush loads nothing, first load completed")
         mark_load_completed()

@@ -223,7 +223,7 @@ def loaded_no_project(ws_dir):
 def no_project_hint():
     return (
         "dotrush: the DotRush C# language server in this session has loaded no project: none was chosen, and the "
-        "workspace has no single solution or project. The LSP tool answers \"No symbols found\" until one is loaded, "
+        "workspace has no single solution or project. Every LSP call fails until one is loaded, "
         f"so text searches for C# symbols go through for now. To get the LSP, run the `{PICK_SKILL}` skill to "
         "choose the solution or project to load, then use the LSP tool."
     )

@@ -12,7 +12,8 @@ LSP restarts, so within a session it's asked only once.
 
 ## When to run
 - The user asks to set / pick / change the DotRush (C#) project or solution.
-- A C# LSP operation fails with "DotRush has no C# project loaded".
+- A C# LSP operation fails with "DotRush has no C# project loaded". When it says DotRush is still searching the
+  workspace, wait and ask again instead: it may find the single solution and load it on its own.
 - C# LSP operations return "No symbols found" and `"${CLAUDE_PLUGIN_ROOT}/scripts/dotrush-diagnostics.sh" where`
   shows `load: completed with no project`. With `load: not completed` the workspace is still loading: wait and
   check again rather than picking a project.

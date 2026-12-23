@@ -2946,10 +2946,10 @@ class RequestGateTests(unittest.TestCase):
     def test_answers_requests_itself_when_no_project_is_chosen_and_none_is_found(self):
         log = self.run_gate(
             self.ANSWERS
-            + "gate.no_project = 'searching'\n"
+            + "gate.set_no_project('searching')\n"
             "request(1); notify('textDocument/didOpen'); request(2, 'shutdown')\n"
             "log.append(received() + answered)\n"
-            "gate.no_project = 'none'; gate.first_load_completed()\n"
+            "gate.set_no_project('none'); gate.first_load_completed()\n"
             "request(3)\n"
             "log.append(received()); log.append(answered)\n"
         )
@@ -2958,12 +2958,12 @@ class RequestGateTests(unittest.TestCase):
     def test_answers_requests_itself_when_the_search_outlasts_the_hold(self):
         log = self.run_gate(
             self.ANSWERS
-            + "gate.no_project = 'searching'\n"
+            + "gate.set_no_project('searching')\n"
             "request(1)\n"
             "time.sleep(0.6)\n"
             "request(2)\n"
             "log.append(received()); log.append(list(answered))\n"
-            "gate.no_project = None  # the search found a single solution, which DotRush is about to load\n"
+            "gate.set_no_project(None)  # the search found a single solution, which DotRush is about to load\n"
             "request(3)\n"
             "log.append(received()); log.append(answered)\n",
             hold_seconds=0.2,
@@ -2971,13 +2971,30 @@ class RequestGateTests(unittest.TestCase):
         answers = ["1: searching", "2: searching"]
         self.assertEqual(log, [[], answers, ["textDocument/documentSymbol#3"], answers])
 
+    def test_the_search_ending_while_a_request_is_answered_waits_for_the_answer(self):
+        # The search thread ends between the gate's check and its reply; the error must still carry a message.
+        log = self.run_gate(
+            self.ANSWERS
+            + "import os, threading\n"
+            "gate.set_no_project('none'); gate.first_load_completed()\n"
+            "real, ends = os.path.exists, []\n"
+            "def exists(path):\n"
+            "    ends.append(threading.Thread(target=gate.set_no_project, args=(None,))); ends[0].start(); ends[0].join(0.3)\n"
+            "    return real(path)\n"
+            "os.path.exists = exists\n"
+            "request(1)\n"
+            "ends[0].join()\n"
+            "log.append(answered); log.append(gate.no_project)\n"
+        )
+        self.assertEqual(log, [["1: none"], None])
+
     def test_sends_requests_again_once_a_project_is_chosen_or_a_load_started(self):
         for change in ("open(proxy.TARGET_FILE, 'w').close()", "gate.load_started(); gate.load_ended()"):
             with self.subTest(change):
                 log = self.run_gate(
                     self.ANSWERS
                     + "import os; os.makedirs(proxy.WS_DIR, exist_ok=True)\n"
-                    "gate.no_project = 'none'; gate.first_load_completed()\n"
+                    "gate.set_no_project('none'); gate.first_load_completed()\n"
                     f"{change}\n"
                     "request(1)\n"
                     "os.path.exists(proxy.TARGET_FILE) and os.remove(proxy.TARGET_FILE)\n"
@@ -3220,6 +3237,7 @@ class StartupConfigTests(unittest.TestCase):
             "class Gate:\n"
             "    calls = []\n"
             "    no_project = None\n"
+            "    def set_no_project(self, message): self.no_project = message\n"
             "    def __getattr__(self, name):\n"
             "        return lambda: self.calls.append(name)\n"
             "gate = Gate()\n"

@@ -4,7 +4,8 @@
 - With no project chosen and no single solution or project in the workspace, a C# LSP call fails at once with "DotRush
   has no C# project loaded … Run the `dotrush:dotrush-pick-project` skill" (#30), instead of "No symbols found" or a
   60 s timeout. The proxy answers it itself: DotRush has nothing to answer from, and walks the whole workspace before
-  it reads the request. A call held for 45 s while that search still runs gets the same kind of answer.
+  it reads the request. A call held for 45 s while that search still runs fails with "still searching
+  … ask again".
 - The proxy's own search for a single solution or project stops at the second match instead of walking the whole tree,
   so in a folder of large worktrees it usually ends right away.
 
