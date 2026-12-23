@@ -1,5 +1,14 @@
 # Changelog
 
+### 0.9.6
+- With no project chosen and no single solution or project in the workspace, a C# LSP call fails at once with "DotRush
+  has no C# project loaded … Run the `dotrush:dotrush-pick-project` skill" (#30), instead of "No symbols found" or a
+  60 s timeout. The proxy answers it itself: DotRush has nothing to answer from, and walks the whole workspace before
+  it reads the request. A call held for 45 s while that search still runs fails with "still searching
+  … ask again".
+- The proxy's own search for a single solution or project stops at the second match instead of walking the whole tree,
+  so in a folder of large worktrees it usually ends right away.
+
 ### 0.9.5
 - When DotRush exits, the proxy writes the last 8 KiB of its stderr to `proxy.log` as `server stderr:` lines,
   just before `proxy exit (server rc=N)`. A C# LSP call that fails with "Pending response rejected since

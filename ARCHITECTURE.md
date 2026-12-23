@@ -95,12 +95,16 @@ restarts. A proxy start prunes `sess-*` dirs whose `pid` is dead.
   section makes DotRush load the workspace's single solution (or single project) on its own. With several, or none,
   its first load returns before it starts and sends nothing, no progress and no `loadCompleted`. The proxy runs the
   same search (`loads_nothing_unchosen`, DotRush's `GetFirstFiles`) and completes that load itself: it writes
-  `load-completed` and releases `RequestGate`, and `projects-loaded` = `0` says nothing is loaded.
+  `load-completed` and releases `RequestGate`, and `projects-loaded` = `0` says nothing is loaded. The search stops at
+  the second match; DotRush's own walks the whole tree.
 - **Held requests.** DotRush answers a request at once from what it has loaded, which is nothing during the first
   load, and Claude Code waits for no ready signal. `RequestGate` holds Claude Code's requests (not `initialize`
   or `shutdown`) from proxy start until `dotrush/loadCompleted`, and during a reload from `$/progress` begin to
   end, then sends them; frames after a held one wait behind it to keep their order. It gives up after
   `HOLD_SECONDS` (45; Claude Code times a request out at 60) and holds nothing more until that load ends.
+  With no project chosen and none found, the gate answers requests with an error naming `dotrush-pick-project`
+  (`no_project`) until `target.json` exists or DotRush starts a load; while the search still runs when the hold ends,
+  with one that says to ask again.
   Channel requests from the FIFO are not held: the CLI checks the load itself.
 - **Injection.** One JSON-RPC message per FIFO line; the injector adds `jsonrpc`, frames it and writes it under
   `_stdin_lock`. Notifications only; requests go through the channel.
