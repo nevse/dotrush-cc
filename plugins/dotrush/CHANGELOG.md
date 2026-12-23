@@ -1,5 +1,10 @@
 # Changelog
 
+### 0.9.10
+- After renaming a type whose file still has the old name, `rename apply` prints the csproj lines that name that file
+  (`<Compile Include>`, `Update`, `Remove`, `DependentUpon`), in every project of the repository, loaded or not (#32).
+  The rename skill offers to rename the file and update those lines.
+
 ### 0.9.9
 - `rename preview` names the projects the rename does not reach (#31): those of the same repository that reference the
   declaring project or its assembly (`ProjectReference`, `Reference`, `HintPath`, directly or through others), are not

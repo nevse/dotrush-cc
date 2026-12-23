@@ -58,12 +58,12 @@ Run both steps with the Bash tool. The first call of the CLI builds it once per 
    "${CLAUDE_PLUGIN_ROOT}/scripts/dotrush-cli.sh" rename apply <plan-id> --outside-workspace
    ```
 
-   Before writing anything it checks that every file still has the bytes the preview saw; then it writes all files (keeping each file's BOM, line endings and file mode), deletes the plan and has DotRush re-read every changed file from disk. On success (exit 0) it prints `renamed <Old> to <New>: N edits in M files`, then the absolute path of each changed file, one per line.
+   Before writing anything it checks that every file still has the bytes the preview saw; then it writes all files (keeping each file's BOM, line endings and file mode), deletes the plan and has DotRush re-read every changed file from disk. On success (exit 0) it prints `renamed <Old> to <New>: N edits in M files`, then the absolute path of each changed file, one per line. When the renamed type's file still has the old name, it also prints `names <Old>.cs: <csproj>:<line>: <the line>` for each csproj line of the repository that names that file, in loaded projects or not.
 
 5. **After applying:**
    - **Read every changed file again before editing it.** The files changed on disk behind Claude Code's back, so an earlier read of them is stale.
    - Report the rename and the changed files.
-   - If the renamed type lived in a file with its old name (`Greeter.cs` declaring `Greeter`), say that the file still has the old name; rename the file only if the user asks.
+   - If the renamed type lived in a file with its old name (`Greeter.cs` declaring `Greeter`), say that the file still has the old name, and offer to rename it. Only if the user agrees: `git mv` the file (`mv` when it is not tracked) and put the new file name into every csproj line the apply printed as `names <Old>.cs:`. No such line means no csproj names the file; SDK-style projects pick it up on their own.
    - The rename does not touch strings, comments or non-C# files. If the old name may appear in them (`nameof` is covered, a `"Greeter"` string is not), search for it with Grep and list what you find; change those only if the user asks.
 
 ## Errors
