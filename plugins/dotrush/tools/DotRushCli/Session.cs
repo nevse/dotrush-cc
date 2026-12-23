@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace DotRushCli;
 
 // A per-session runtime dir as lsp-proxy.py lays it out: workspace.txt, session.txt, pid, target.json,
-// diagnostics.json, load-completed, projects-loaded, last-load-projects and responses/. Every property reads the disk when asked.
+// diagnostics.json, load-completed, projects-loaded, last-load-projects, loaded-projects and responses/. Every property reads the disk when asked.
 public sealed record SessionState(string Dir)
 {
     public string? Workspace => ReadTrimmed("workspace.txt");
@@ -20,6 +20,11 @@ public sealed record SessionState(string Dir)
 
     // How many projects the last finished load reported; null before one finished, or from a proxy that predates it.
     public int? LastLoadProjects => int.TryParse(ReadTrimmed("last-load-projects"), out var count) ? count : null;
+
+    // The csproj paths the last finished load reported; null before one finished, or from a proxy that predates them.
+    // DotRush names the projects of the chosen solution (or the chosen project), not the ones only they reference.
+    public IReadOnlyList<string>? LoadedProjects =>
+        ReadTrimmed("loaded-projects")?.Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
     // What is loaded now: the last load's projects, or the total while no load with progress has finished (a load
     // that found no single solution or project ends without any) or from a proxy that predates the last-load count.

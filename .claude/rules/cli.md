@@ -27,6 +27,8 @@ paths:
   whole identifiers on disk, not range text, and check the identifier both before and after the edit.
 - `rename apply` refuses before replacing the first file, or names exactly which files changed. Keep every new
   refusal ahead of the first move.
+- DotRush sends `projectLoaded` only for the projects of the chosen solution (or the chosen project), not for the ones
+  they reference, though it loads and edits those too. `UnloadedProjects` adds them from the `ProjectReference`s.
 - E2E tests (`[Trait("Category", "E2E")]`) skip without `DOTRUSH_E2E=1`; see `tests/DotRushCli.Tests/E2E/README.md`.
 - After changing files, tell DotRush with `textDocument/didClose`: it then reads the file from disk. Since DotRush
   `596fbd1` `didOpen` takes the text it carries, so one with an empty text blanks the document in the server.

@@ -263,7 +263,8 @@ diff, and applies it only after you confirm.
 - `preview` sends `textDocument/rename` through the [request channel](#requests-the-request-channel), checks that
   every edited range on disk still lies in an identifier with the old name, and saves a plan in the session dir
   (`edits/<plan-id>.json`, with a sha256 per file, and the full diff in `edits/<plan-id>.diff`). It prints
-  `N edits in M files`, one line per file, the first 200 diff lines, `diff:` and `plan:`. A new name must be a valid
+  `N edits in M files`, one line per file, a `not loaded, not renamed:` line per project of the repository that
+  references the declaring assembly, is not loaded and mentions the old name, the first 200 diff lines, `diff:` and `plan:`. A new name must be a valid
   C# identifier; a reserved keyword needs `@`. `--timeout N` (default 60 s) bounds the wait for DotRush.
 - `apply` re-checks every file's hash and refuses if any changed since the preview, writing nothing. It writes each
   file to a temp file (keeping BOM, line endings and file mode; a symlink's target is written), then moves all of

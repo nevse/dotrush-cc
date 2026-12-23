@@ -1,5 +1,11 @@
 # Changelog
 
+### 0.9.9
+- `rename preview` names the projects the rename does not reach (#31): those of the same repository that reference the
+  declaring project or its assembly (`ProjectReference`, `Reference`, `HintPath`, directly or through others), are not
+  loaded, and have the old name in their `.cs` files. It says nothing for locals, parameters and private or internal
+  symbols. The uses are text matches, and references that come from an imported `.props` file are not seen.
+
 ### 0.9.8
 - The pin moves to DotRush `596fbd1` (22 December 2026): `findReferences` includes the declaration (DotRush #231),
   source generators built into the .NET 11.0.101 SDK load (#233), and the server moves to Roslyn 5.12. It has no

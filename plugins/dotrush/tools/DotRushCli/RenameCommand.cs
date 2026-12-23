@@ -209,14 +209,104 @@ public static partial class RenameCommand
             {
                 return Fail(context, problem);
             }
+            var leftBehind = LeftBehind(session, channel, path, position, workspace, oldName, timeout);
             WorkspaceEditApplier.DeleteStalePlans(session.Dir);
             var planId = WorkspaceEditApplier.SavePlan(session.Dir, preview);
-            Print(context.Stdout, preview, WorkspaceEditApplier.DiffPath(session.Dir, planId), planId);
+            Print(context.Stdout, preview, leftBehind, WorkspaceEditApplier.DiffPath(session.Dir, planId), planId);
             return ExitCode.Success;
         }
         catch (WorkspaceEditException e)
         {
             return Fail(context, e.Message);
+        }
+    }
+
+    // One line per project of the repository that is not loaded and may still use the old name after the rename.
+    static IReadOnlyList<string> LeftBehind(SessionState session, LspChannel channel, string path, LspPosition position,
+        string workspace, string oldName, TimeSpan timeout)
+    {
+        var root = Posix.RealPath(workspace) ?? workspace;
+        var realPath = Posix.RealPath(path) ?? path;
+        var projects = UnloadedProjects.InRepository(realPath, root);
+        if (projects.Count == 0)
+        {
+            return [];
+        }
+        if (session.LoadedProjects is not { } named)
+        {
+            return ["projects outside the loaded solution: not checked (older proxy; restart Claude Code)"];
+        }
+        var loaded = named.Select(project => Posix.RealPath(project) ?? project).ToHashSet(StringComparer.Ordinal);
+        if (projects.All(loaded.Contains))
+        {
+            return [];
+        }
+        var parameters = new JsonObject
+        {
+            ["textDocument"] = new JsonObject { ["uri"] = new Uri(path).AbsoluteUri },
+            ["position"] = new JsonObject { ["line"] = position.Line, ["character"] = position.Character },
+        };
+        // The declaration, else the position itself: DotRush may answer neither, and the check is advice.
+        var (file, line, character) =
+            DefinitionOf(channel.Request("textDocument/definition", parameters.DeepClone(), timeout)) ?? (realPath, position.Line, position.Character);
+        var hover = channel.Request("textDocument/hover", parameters, timeout);
+        if (!CanBeUsedElsewhere(hover.Kind == LspReplyKind.Result ? hover.Result.ToString() : "", LineBefore(file, line, character)))
+        {
+            return [];
+        }
+        return [.. UnloadedProjects.Find(projects, loaded, file, oldName).Select(use =>
+        {
+            var relative = Path.GetRelativePath(root, use.Project);
+            return $"not loaded, not renamed: {(relative.StartsWith("..", StringComparison.Ordinal) ? use.Project : relative)}"
+                + $" ({Count(use.Mentions, "mention")} of {oldName} in {Count(use.Files, "file")})";
+        })];
+    }
+
+    // False for a local, a parameter (but a record's is a property) and a member or type declared private or internal.
+    // Without a modifier it may still be an interface or enum member, so it counts as usable.
+    static bool CanBeUsedElsewhere(string hover, string declaredBefore)
+    {
+        var words = declaredBefore.Split([' ', '\t', '(', '['], StringSplitOptions.RemoveEmptyEntries);
+        if (hover.Contains("(local ", StringComparison.Ordinal) || hover.Contains("(range variable)", StringComparison.Ordinal)
+            || (hover.Contains("(parameter)", StringComparison.Ordinal) && !words.Contains("record")))
+        {
+            return false;
+        }
+        return words.Contains("public")
+            || (words.Contains("protected") && !words.Contains("private"))
+            || !(words.Contains("private") || words.Contains("internal"));
+    }
+
+    static (string File, int Line, int Character)? DefinitionOf(LspReply reply)
+    {
+        try
+        {
+            if (reply.Kind != LspReplyKind.Result || reply.Result.ValueKind != JsonValueKind.Array || reply.Result.GetArrayLength() == 0)
+            {
+                return null;
+            }
+            var first = reply.Result[0];
+            var start = first.GetProperty("range").GetProperty("start");
+            var file = new Uri(first.GetProperty("uri").GetString()!).LocalPath;
+            return (Posix.RealPath(file) ?? file, start.GetProperty("line").GetInt32(), start.GetProperty("character").GetInt32());
+        }
+        catch (Exception e) when (e is KeyNotFoundException or InvalidOperationException or UriFormatException
+            or ArgumentException or FormatException)
+        {
+            return null;
+        }
+    }
+
+    static string LineBefore(string file, int line, int character)
+    {
+        try
+        {
+            var text = File.ReadLines(file).ElementAtOrDefault(line) ?? "";
+            return text[..Math.Clamp(character, 0, text.Length)];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return "";
         }
     }
 
@@ -266,7 +356,7 @@ public static partial class RenameCommand
 
     static bool IsIdentifierStart(string text, int index) => text[index] == '_' || IsLetter(CategoryAt(text, index));
 
-    static bool IsIdentifierPart(string text, int index)
+    internal static bool IsIdentifierPart(string text, int index)
     {
         var category = CategoryAt(text, index);
         return IsLetter(category) || category is UnicodeCategory.DecimalDigitNumber or UnicodeCategory.NonSpacingMark
@@ -412,13 +502,17 @@ public static partial class RenameCommand
         return null;
     }
 
-    static void Print(TextWriter stdout, EditPreview preview, string diffPath, string planId)
+    static void Print(TextWriter stdout, EditPreview preview, IReadOnlyList<string> leftBehind, string diffPath, string planId)
     {
         stdout.WriteLine($"{Count(preview.Files.Sum(file => file.EditCount), "edit")} in {Count(preview.Files.Count, "file")}");
         foreach (var file in preview.Files)
         {
             stdout.WriteLine(
                 $"{(file.OutsideRoot ? file.Path : file.RelativePath)}: {Count(file.EditCount, "edit")}{(file.OutsideWorkspace ? " (outside workspace)" : "")}");
+        }
+        foreach (var line in leftBehind)
+        {
+            stdout.WriteLine(line);
         }
         // Splitting "" yields one empty line, which would print a stray blank line before `diff:`.
         string[] diffLines = preview.Diff.Length == 0 ? [] : preview.Diff.Split('\n');

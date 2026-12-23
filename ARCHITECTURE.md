@@ -85,6 +85,7 @@ restarts. A proxy start prunes `sess-*` dirs whose `pid` is dead.
 | `pick-wait` | `dotrush-pick-project.sh apply`: proxy pid and both counts before it sends anything | `dotrush-pick-project.sh` waits until `workspace-loads` passes it | removed when the load finishes |
 | `diagnostics.json` | proxy, coalesced every 0.5 s | diagnostics script | reset at proxy start |
 | `responses/` | proxy creates empty; `<uuid>.json` via temp + rename | CLI deletes after reading; stale after 10 min | recreated at proxy start only |
+| `loaded-projects` | proxy, when a load ends: the csproj paths it reported, one per line | `rename preview` (projects the rename misses) | removed at proxy start |
 | `edits/` | `rename preview`: `<plan>.json` (sha256 and URI per file), `<plan>.diff` | `rename apply` | removed at proxy start |
 
 ## Flows
