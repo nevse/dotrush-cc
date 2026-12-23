@@ -11,7 +11,8 @@ permissions:
 jobs:
   test:
     # macOS so the suite runs on /usr/bin/python3 (3.9), the interpreter the plugin targets.
-    runs-on: macos-latest
+    # Intel: the test job repeatedly got no arm64 runner (macos-latest).
+    runs-on: macos-15-intel
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
