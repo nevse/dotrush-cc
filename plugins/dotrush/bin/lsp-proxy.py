@@ -103,6 +103,8 @@ WORKSPACE_LOADS_FILE = os.path.join(WS_DIR, "workspace-loads")
 # How many projects the last finished workspace load reported, written when it ends; projects-loaded keeps adding
 # up across reloads. Missing until a load with progress has finished.
 LAST_LOAD_PROJECTS_FILE = os.path.join(WS_DIR, "last-load-projects")
+# The csproj paths of those projects, one per line: `rename preview` tells the projects it cannot reach by them.
+LOADED_PROJECTS_FILE = os.path.join(WS_DIR, "loaded-projects")
 # Request channel: plugin tooling injects requests whose id is "dotrush-cc:<uuid>", and the responses land
 # here as <uuid>.json instead of reaching Claude Code. The dir existing tells tooling the channel is available.
 RESPONSES_DIR = os.path.join(WS_DIR, "responses")
@@ -472,7 +474,7 @@ def pump_server_to_client(child_stdout, diagnostics=None, gate=None, child_stdin
                 if gate:
                     gate.first_load_completed()
             elif b == "notif    dotrush/projectLoaded":
-                count_project_loaded()
+                count_project_loaded(body)
             elif b == "notif    $/progress":
                 token, kind = progress_of(body)
                 # Claude Code never saw the create for a token the proxy answered, so it is not shown its progress.
@@ -535,9 +537,13 @@ def mark_load_completed():
 _projects_loaded = 0
 
 
-def count_project_loaded():
-    """Counts one dotrush/projectLoaded and writes the total; the server->client pump is the only caller."""
+def count_project_loaded(body):
+    """Counts one dotrush/projectLoaded, notes its path and writes the total; the server->client pump is the only caller."""
     global _projects_loaded, _projects_in_load
+    try:
+        _paths_in_load.append(str(json.loads(body)["params"]["path"]))
+    except (ValueError, KeyError, TypeError):
+        log("dotrush/projectLoaded names no path")
     _projects_loaded += 1
     _projects_in_load += 1
     try:
@@ -589,11 +595,13 @@ def answer_progress_create(body, child_stdin):
 
 _workspace_loads = 0
 _projects_in_load = 0
+_paths_in_load = []
 
 
 def start_workspace_load():
     global _projects_in_load
     _projects_in_load = 0
+    _paths_in_load.clear()
 
 
 def count_workspace_load():
@@ -601,9 +609,11 @@ def count_workspace_load():
     the only caller. DotRush sends a load's projectLoaded notifications before it ends the load's progress."""
     global _workspace_loads
     _workspace_loads += 1
-    for path, value in ((LAST_LOAD_PROJECTS_FILE, _projects_in_load), (WORKSPACE_LOADS_FILE, _workspace_loads)):
+    paths = "\n".join(_paths_in_load)
+    for path, value in ((LOADED_PROJECTS_FILE, paths), (LAST_LOAD_PROJECTS_FILE, _projects_in_load),
+                        (WORKSPACE_LOADS_FILE, _workspace_loads)):
         try:
-            write_atomically(path, f"{value}\n".encode("ascii"))
+            write_atomically(path, f"{value}\n".encode("utf-8"))
         except OSError as e:
             log(f"cannot write {path}: {e}")
 
@@ -878,7 +888,7 @@ def ensure_workspace_dir():
                 f.write(CLAUDE_PID + "\n")
     except OSError as e:
         log(f"cannot init workspace dir {WS_DIR}: {e}")
-    for path in (LOAD_COMPLETED_FILE, LAST_LOAD_PROJECTS_FILE):  # the server about to start has loaded nothing
+    for path in (LOAD_COMPLETED_FILE, LAST_LOAD_PROJECTS_FILE, LOADED_PROJECTS_FILE):  # the server about to start has loaded nothing
         try:
             os.remove(path)
         except FileNotFoundError:

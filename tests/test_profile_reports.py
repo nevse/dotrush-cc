@@ -2182,7 +2182,7 @@ class DiagnosticsTests(unittest.TestCase):
             return lsp_frame({"jsonrpc": "2.0", "method": "$/progress", "params": {"token": "t", "value": {"kind": kind}}})
 
         def project_loaded(path):
-            return lsp_frame({"jsonrpc": "2.0", "method": "dotrush/projectLoaded", "params": {"projectFilePath": path}})
+            return lsp_frame({"jsonrpc": "2.0", "method": "dotrush/projectLoaded", "params": {"path": path}})
 
         store = self.root / "diagnostics.json"
         a, b = "file:///src/A.cs", "file:///src/B.cs"
@@ -2221,6 +2221,7 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertEqual((ws / "projects-loaded").read_text(), "3\n")
         self.assertEqual((ws / "workspace-loads").read_text(), "2\n")
         self.assertEqual((ws / "last-load-projects").read_text(), "1\n")
+        self.assertEqual((ws / "loaded-projects").read_text(), "/src/C.csproj\n")
         data = json.loads(store.read_text())
         self.assertEqual(data["publishes"], 3)
         self.assertEqual(list(data["files"]), [b])
@@ -2338,6 +2339,7 @@ class DiagnosticsTests(unittest.TestCase):
         (ws / "projects-loaded").write_text("8\n")
         (ws / "workspace-loads").write_text("3\n")
         (ws / "last-load-projects").write_text("2\n")
+        (ws / "loaded-projects").write_text("/src/A.csproj\n")
         script = (
             PROXY_IMPORT
             + "proxy.ensure_workspace_dir()\n"
@@ -2352,6 +2354,7 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertEqual((ws / "projects-loaded").read_text(), "0\n")
         self.assertEqual((ws / "workspace-loads").read_text(), "0\n")
         self.assertFalse((ws / "last-load-projects").exists())
+        self.assertFalse((ws / "loaded-projects").exists())
 
     def test_an_agterm_session_dir_is_keyed_on_the_launching_claude_process(self):
         # Every Claude process started from one agterm tab (background jobs too) inherits its
