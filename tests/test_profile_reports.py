@@ -2935,6 +2935,56 @@ class RequestGateTests(unittest.TestCase):
                                ["textDocument/documentSymbol#1", "textDocument/documentSymbol#2"],
                                ["textDocument/documentSymbol#1", "textDocument/documentSymbol#2"]])
 
+    # Answers the gate writes to Claude Code land in `answered`, as "id: message".
+    ANSWERS = (
+        "answered = []\n"
+        "def to_client(data):\n"
+        "    msg = json.loads(data.split(b'\\r\\n\\r\\n', 1)[1]); answered.append(f\"{msg['id']}: {msg['error']['message']}\")\n"
+        "proxy.write_to_client = to_client\n"
+    )
+
+    def test_answers_requests_itself_when_no_project_is_chosen_and_none_is_found(self):
+        log = self.run_gate(
+            self.ANSWERS
+            + "gate.no_project = 'searching'\n"
+            "request(1); notify('textDocument/didOpen'); request(2, 'shutdown')\n"
+            "log.append(received() + answered)\n"
+            "gate.no_project = 'none'; gate.first_load_completed()\n"
+            "request(3)\n"
+            "log.append(received()); log.append(answered)\n"
+        )
+        self.assertEqual(log, [[], ["textDocument/didOpen", "shutdown#2"], ["1: none", "3: none"]])
+
+    def test_answers_requests_itself_when_the_search_outlasts_the_hold(self):
+        log = self.run_gate(
+            self.ANSWERS
+            + "gate.no_project = 'searching'\n"
+            "request(1)\n"
+            "time.sleep(0.6)\n"
+            "request(2)\n"
+            "log.append(received()); log.append(list(answered))\n"
+            "gate.no_project = None  # the search found a single solution, which DotRush is about to load\n"
+            "request(3)\n"
+            "log.append(received()); log.append(answered)\n",
+            hold_seconds=0.2,
+        )
+        answers = ["1: searching", "2: searching"]
+        self.assertEqual(log, [[], answers, ["textDocument/documentSymbol#3"], answers])
+
+    def test_sends_requests_again_once_a_project_is_chosen_or_a_load_started(self):
+        for change in ("open(proxy.TARGET_FILE, 'w').close()", "gate.load_started(); gate.load_ended()"):
+            with self.subTest(change):
+                log = self.run_gate(
+                    self.ANSWERS
+                    + "import os; os.makedirs(proxy.WS_DIR, exist_ok=True)\n"
+                    "gate.no_project = 'none'; gate.first_load_completed()\n"
+                    f"{change}\n"
+                    "request(1)\n"
+                    "os.path.exists(proxy.TARGET_FILE) and os.remove(proxy.TARGET_FILE)\n"
+                    "log.append(received()); log.append(answered)\n"
+                )
+                self.assertEqual(log, [["textDocument/documentSymbol#1"], []])
+
     def test_the_server_pump_tells_the_gate_about_loads(self):
         def progress(kind):
             return lsp_frame({"jsonrpc": "2.0", "method": "$/progress", "params": {"token": "t", "value": {"kind": kind}}})
@@ -3169,6 +3219,7 @@ class StartupConfigTests(unittest.TestCase):
             "os.makedirs(proxy.WS_DIR, exist_ok=True)\n"
             "class Gate:\n"
             "    calls = []\n"
+            "    no_project = None\n"
             "    def __getattr__(self, name):\n"
             "        return lambda: self.calls.append(name)\n"
             "gate = Gate()\n"
@@ -3177,6 +3228,7 @@ class StartupConfigTests(unittest.TestCase):
             "search and search.join()\n"
             "data = sink.getvalue()\n"
             "assert gate.calls == (['first_load_completed'] if os.path.exists(proxy.LOAD_COMPLETED_FILE) else []), gate.calls\n"
+            "assert gate.no_project == (proxy.NO_PROJECT_FOUND if gate.calls else None), gate.no_project\n"
             "print(os.path.exists(proxy.LOAD_COMPLETED_FILE))\n"
             "print(json.dumps(json.loads(data.split(b'\\r\\n\\r\\n', 1)[1])['params']['settings']['dotrush']['roslyn'])"
             " if data else 'none')\n"
@@ -3204,6 +3256,21 @@ class StartupConfigTests(unittest.TestCase):
         self.touch("README.md", ".hidden/App.sln")
         self.sent()
         self.assertTrue(self.completed)
+
+    def test_the_search_stops_at_the_second_match(self):
+        self.touch("a/A.sln", "b/B.sln", "c/C.sln")
+        script = (
+            PROXY_IMPORT
+            + "import json, os\n"
+            "listed, real = [], os.listdir\n"
+            "os.listdir = lambda p: listed.append(os.path.basename(p)) or real(p)\n"
+            "list(proxy.itertools.islice(proxy.first_files(proxy.WORKSPACE, ('.sln',)), 2)); by_hand = listed[:]\n"
+            "listed.clear(); assert proxy.loads_nothing_unchosen(proxy.WORKSPACE)\n"
+            "print(json.dumps([by_hand, listed[:len(by_hand) + 1]]))\n"
+        )
+        env = {**os.environ, "DOTRUSH_PROXY_LOG": "", "DOTRUSH_DATA_DIR": str(self.root), "DOTRUSH_WORKSPACE": str(self.workspace)}
+        result = subprocess.run([sys.executable, "-c", script], env=env, capture_output=True, text=True, check=True)
+        self.assertEqual(json.loads(result.stdout), [["repo", "a", "b"], ["repo", "a", "b", "repo"]])
 
     def test_a_single_solution_is_left_to_dotrush_to_load(self):
         # The solution wins over the projects, and a folder holding a match is not searched below it.

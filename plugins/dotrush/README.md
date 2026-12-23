@@ -91,7 +91,7 @@ never installed over.
 
 With no project chosen, DotRush loads the workspace's single solution (`.sln/.slnx/.slnf`) on its own, searching
 from the root down to the first directory that has one; failing that, a single `.csproj`. In a monorepo or
-multi-project root it finds several and **loads nothing**: every query returns "No symbols found", and
+multi-project root it finds several and **loads nothing**: every query fails with "DotRush has no C# project loaded", and
 `dotrush-diagnostics.sh where` shows `load: completed with no project`.
 
 **Recommended — the `dotrush-pick-project` skill (interactive, no config file).** Ask Claude to *"set up the
@@ -114,8 +114,8 @@ There is **no `/lsp` command** in current Claude Code. To check:
   start-up failures (missing `python3`, download errors, etc.).
 - Or just use it: ask Claude to "find references to <symbol>" / "go to definition" in a `.cs` file. Real
   results = it's working. The proxy holds a query until the workspace load ends (up to 45 s), so the first one
-  in a session answers from the loaded project. "No symbols" after that = no project loaded → run
-  `dotrush-pick-project`.
+  in a session answers from the loaded project. "DotRush has no C# project loaded" = none was chosen
+  and there is no single one to load → run `dotrush-pick-project`.
 
 ## Multiple sessions / projects / worktrees
 
@@ -392,7 +392,7 @@ Notes (learned while verifying this):
 
 ## Troubleshooting
 
-- **Every query returns "No symbols found"** → no project loaded: the workspace has several solutions or none, or
+- **Every query fails with "DotRush has no C# project loaded", or returns "No symbols found"** → no project loaded: the workspace has several solutions or none, or
   the load is still running (`dotrush-diagnostics.sh where` tells which). Run the **`dotrush-pick-project`** skill
   to pick a `.sln/.slnx/.csproj` (or add `dotrush.config.json`).
 - **Navigation works but no diagnostics ever arrive** (`dotrush-diagnostics.sh where` shows `load: not completed`

@@ -36,6 +36,7 @@ Env (set by the plugin's .lsp.json; all optional with sensible fallbacks):
     DOTRUSH_SESSION_ID      explicit per-session key (overrides AGTERM_SESSION_ID + parent pid discovery)
 """
 import hashlib
+import itertools
 import json
 import os
 import re
@@ -118,11 +119,19 @@ EDITS_DIR = os.path.join(WS_DIR, "edits")
 # to answer.
 HOLD_SECONDS = float(os.environ.get("DOTRUSH_HOLD_SECONDS") or 45)
 
+# What the proxy answers Claude Code's requests with while no project is chosen and none is loading (RequestGate).
+PICK_PROJECT = "Run the `dotrush:dotrush-pick-project` skill to choose the solution or project to load, then ask again."
+NO_PROJECT_FOUND = ("DotRush has no C# project loaded: none was chosen, and the workspace has no single solution or "
+                    "project to load on its own. " + PICK_PROJECT)
+STILL_SEARCHING = ("DotRush has no C# project loaded yet: none was chosen, and the search of the workspace for a single "
+                   "solution or project is still running. " + PICK_PROJECT)
+
 # How much of DotRush's stderr the log keeps: only its end, written when the server exits.
 STDERR_TAIL_BYTES = 8192
 
 _log_lock = threading.Lock()
 _stdin_lock = threading.Lock()  # serializes writes into DotRush's stdin
+_stdout_lock = threading.Lock()  # serializes frames to Claude Code: the server pump's and the gate's own answers
 
 
 def log(msg):
@@ -249,6 +258,11 @@ def write_to_server(child_stdin, data):
         child_stdin.flush()
 
 
+def write_to_client(data):
+    with _stdout_lock:
+        os.write(1, data)
+
+
 class RequestGate:
     """Holds Claude Code's requests while DotRush loads the workspace, and sends them once the load ends.
 
@@ -256,7 +270,11 @@ class RequestGate:
     end (it reports progress for workspace loads only). initialize and shutdown always pass, and so does a
     notification while nothing is held: DotRush may need one to start loading. Once a request is held, every frame
     after it waits behind it, so DotRush still sees them in Claude Code's order. After HOLD_SECONDS everything held is
-    sent and nothing more is held until that load ends, so a long load costs at most one wait."""
+    sent and nothing more is held until that load ends, so a long load costs at most one wait.
+
+    While no_project is set, a request that would be sent is answered with that error instead: DotRush has nothing to
+    answer it from, and walks the whole workspace before it reads it, past Claude Code's timeout on a large tree. That
+    ends with the first load DotRush starts, or once a project is chosen."""
 
     PASS_METHODS = ("initialize", "shutdown")
 
@@ -268,6 +286,8 @@ class RequestGate:
         self.first_load_done = False
         self.reloading = False
         self.gave_up = False
+        self.no_project = None  # the error message; set by startup_config_inject and complete_load_if_nothing_found
+        self.load_seen = False
 
     def loading(self):
         return not self.first_load_done or self.reloading
@@ -276,12 +296,12 @@ class RequestGate:
         """Sends a client frame to DotRush, or holds it."""
         with self.cond:
             if not self.held and not (self.loading() and not self.gave_up and is_held_request(body, self.PASS_METHODS)):
-                write_to_server(self.child_stdin, header + body)
+                self._send([(header, body)])
                 return
             if not self.held:
                 log(f"holding requests until the workspace load ends (at most {self.hold_seconds:g}s)")
                 threading.Thread(target=self._expire, args=(time.monotonic() + self.hold_seconds,), daemon=True).start()
-            self.held.append(header + body)
+            self.held.append((header, body))
 
     def first_load_completed(self):
         with self.cond:
@@ -291,6 +311,7 @@ class RequestGate:
     def load_started(self):
         with self.cond:
             self.reloading = True
+            self.load_seen = True
 
     def load_ended(self):
         with self.cond:
@@ -309,9 +330,19 @@ class RequestGate:
     def _send_held(self, why):
         if self.held:
             log(f"{why} ({len(self.held)} frames)")
-            write_to_server(self.child_stdin, b"".join(self.held))
+            self._send(self.held)
             self.held = []
         self.cond.notify_all()
+
+    def _send(self, frames):
+        """Sends frames to DotRush, except the requests answered here because no project is chosen."""
+        if self.no_project and not self.load_seen and not os.path.exists(TARGET_FILE):
+            for _, body in frames:
+                if is_held_request(body, self.PASS_METHODS):
+                    answer_no_project(body, self.no_project)
+            frames = [f for f in frames if not is_held_request(f[1], self.PASS_METHODS)]
+        if frames:
+            write_to_server(self.child_stdin, b"".join(header + body for header, body in frames))
 
     def _expire(self, deadline):
         with self.cond:
@@ -330,6 +361,15 @@ def is_held_request(body, pass_methods):
     except ValueError:
         return False
     return isinstance(msg, dict) and "id" in msg and msg.get("method") not in pass_methods
+
+
+def answer_no_project(body, message):
+    reply = {"jsonrpc": "2.0", "id": json.loads(body)["id"], "error": {"code": -32803, "message": message}}  # RequestFailed
+    log(f"no project chosen; answered {brief(body)} with an error")
+    try:
+        write_to_client(frame(json.dumps(reply).encode("utf-8")))
+    except OSError as e:
+        log(f"cannot answer (client gone?): {e}")
 
 
 def is_initialize(body):
@@ -443,7 +483,7 @@ def pump_server_to_client(child_stdout, diagnostics=None, gate=None, child_stdin
             if not b.startswith("response"):
                 log(f"S->C {b}" + ("" if forward else " (not forwarded)"))
         if forward:
-            os.write(1, header + body)
+            write_to_client(header + body)
 
 
 def write_atomically(path, data):
@@ -878,18 +918,17 @@ def persisted_target():
 def first_files(path, extensions):
     """DotRush's FileSystemExtensions.GetFirstFiles: the matching files in path, else those of every subfolder not
     starting with a dot, recursively. Symlinked folders are skipped, where DotRush follows them, so a loop cannot
-    recurse forever."""
+    recurse forever. Yields them as it walks, so a caller that has seen enough stops the walk."""
     names = sorted(os.listdir(path))
     files = [os.path.join(path, n) for n in names
              if os.path.splitext(n)[1].lower() in extensions and os.path.isfile(os.path.join(path, n))]
     if files:
-        return files
-    found = []
+        yield from files
+        return
     for n in names:
         d = os.path.join(path, n)
         if not n.startswith(".") and os.path.isdir(d) and not os.path.islink(d):
-            found += first_files(d, extensions)
-    return found
+            yield from first_files(d, extensions)
 
 
 def loads_nothing_unchosen(root):
@@ -897,7 +936,9 @@ def loads_nothing_unchosen(root):
     and so returns from its first load before starting it: no progress, no loadCompleted, ever
     (WorkspaceService.GetProjectOrSolutionFiles). False when it would load one, or the search fails."""
     try:
-        return all(len(first_files(root, exts)) != 1 for exts in ((".sln", ".slnf", ".slnx"), (".csproj",)))
+        # Two matches already mean "not a single one": no need to walk the rest of a large tree.
+        return all(len(list(itertools.islice(first_files(root, exts), 2))) != 1
+                   for exts in ((".sln", ".slnf", ".slnx"), (".csproj",)))
     except (OSError, RecursionError) as e:
         log(f"cannot search {root} for a solution or project: {e}")
         return False
@@ -916,7 +957,7 @@ def startup_config_inject(child_stdin, gate=None):
 
     When that search finds no single one, DotRush's first load ends before it starts and says nothing, so the proxy
     completes it, from a thread this returns (None when it does not search): load-completed lets
-    dotrush-pick-project send its reload, and the gate stops holding requests.
+    dotrush-pick-project send its reload, and the gate answers requests with NO_PROJECT_FOUND instead of holding them.
     """
     roslyn = persisted_target()
     if roslyn is not None:
@@ -942,6 +983,8 @@ def startup_config_inject(child_stdin, gate=None):
         return None
     # The search walks the tree, a minute or more under a folder of large worktrees: off the client pump, which would
     # hold `initialized` and every request behind it past Claude Code's 60 s timeout.
+    if gate:
+        gate.no_project = STILL_SEARCHING
     t = threading.Thread(target=complete_load_if_nothing_found, args=(gate,), daemon=True)
     t.start()
     return t
@@ -949,7 +992,10 @@ def startup_config_inject(child_stdin, gate=None):
 
 def complete_load_if_nothing_found(gate):
     # shortcut: searches WORKSPACE, not the initialize workspaceFolders DotRush searches; Claude Code sends its cwd.
-    if loads_nothing_unchosen(WORKSPACE):
+    nothing = loads_nothing_unchosen(WORKSPACE)
+    if gate:
+        gate.no_project = NO_PROJECT_FOUND if nothing else None
+    if nothing:
         log("startup: no single solution or project in the workspace; DotRush loads nothing, first load completed")
         mark_load_completed()
         if gate:

@@ -13,7 +13,7 @@ paths:
 
 - `lsp-proxy.py` is stdlib-only Python 3.
 - The proxy's stdout is the LSP stream to Claude Code. Nothing but frames may reach it; installer and tool output is
-  captured and logged.
+  captured and logged. More than one thread writes frames: go through `write_to_client`.
 - Never send DotRush `dotrush/reloadWorkspace` before `load-completed` exists in the session dir: it races the first
   project load (analysis never starts, or every diagnostic appears twice).
   Inject `workspace/didChangeConfiguration` first; it replaces the whole `roslyn` section.
@@ -28,7 +28,8 @@ paths:
   `WorkspaceService.GetProjectOrSolutionFiles`). Without that, `dotrush-pick-project.sh` never sends its reload.
   That search runs in its own thread, never on the client pump: under a folder of large worktrees it can take most
   of a minute, and on the pump it held `initialized` and every request until it ended. DotRush then repeats the same
-  walk inside `initialized` before it reads the next message, so the first request still waits for that one.
+  walk inside `initialized` before it reads the next message, in full, so a request sent to it meanwhile times out:
+  `RequestGate` answers requests itself while `no_project` is set, until `target.json` exists or a load starts.
   `projects-loaded` (`0` at proxy start) says whether anything loaded; readers treat a missing file as an older proxy.
 - `load-completed` comes once per server, so it says nothing about a reload. The per-load signal is the end of
   DotRush's `$/progress` (it reports progress for workspace loads only): `workspace-loads` counts those, and
