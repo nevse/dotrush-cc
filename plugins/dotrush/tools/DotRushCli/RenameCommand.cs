@@ -96,6 +96,13 @@ public static partial class RenameCommand
         {
             context.Stdout.WriteLine(DisplayPath(plan, path));
         }
+        foreach (var path in changed.Where(path => KeepsOldName(path, plan)))
+        {
+            foreach (var line in ProjectItems.Naming(UnloadedProjects.InRepository(path, plan.Workspace), path))
+            {
+                context.Stdout.WriteLine($"names {Path.GetFileName(path)}: {line}");
+            }
+        }
         if (ReloadFromDisk(channel, plan, changed) is { } failure)
         {
             return Fail(context, NotToldMessage(failure));
@@ -121,6 +128,20 @@ public static partial class RenameCommand
 
     static string NotToldMessage(string problem) =>
         $"the files were changed, but DotRush may not have been told to re-read them ({problem}); restart Claude Code so DotRush loads them from disk";
+
+    // True for <Old>.cs or <Old>.<part>.cs that declares the type under its new name.
+    static bool KeepsOldName(string path, EditPlan plan)
+    {
+        try
+        {
+            return Path.GetFileName(path).StartsWith(plan.OldName + ".", StringComparison.Ordinal)
+                && ProjectItems.Declares(File.ReadAllText(path), plan.NewName.TrimStart('@'));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
 
     // The file as DotRush named it (the path Claude Code also uses), else its real path.
     static string DisplayPath(EditPlan plan, string path) =>

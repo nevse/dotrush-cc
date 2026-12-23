@@ -785,6 +785,24 @@ public sealed class RenameCommandTests : IDisposable
     }
 
     [Fact]
+    public void Apply_lists_the_csproj_lines_that_name_the_renamed_types_file()
+    {
+        var greeter = WriteFile("Greeter.cs", GreeterText);
+        var app = WriteFile("App.cs", AppText);
+        var project = WriteFile("other/Other.csproj",
+            "<Project><ItemGroup>\n  <Compile Include=\"../Greeter.cs\" />\n  <Compile Include=\"../App.cs\" />\n</ItemGroup></Project>\n");
+        var planId = PreviewGreeterRename((greeter, GreeterText), (app, AppText));
+
+        var result = proxy.Run("rename", "apply", planId);
+
+        Assert.Equal((0, ""), (result.Exit, result.Stderr));
+        Assert.Equal(
+            $"renamed Greeter to Welcomer: 3 edits in 2 files\n{app}\n{greeter}\n"
+            + $"names Greeter.cs: {Posix.RealPath(project)}:2: <Compile Include=\"../Greeter.cs\" />\n",
+            result.Stdout);
+    }
+
+    [Fact]
     public void Apply_opens_each_file_under_the_uri_DotRush_returned_for_a_workspace_reached_through_a_symlink()
     {
         WriteFile("Greeter.cs", GreeterText);

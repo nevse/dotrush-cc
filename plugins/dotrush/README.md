@@ -269,7 +269,8 @@ diff, and applies it only after you confirm.
 - `apply` re-checks every file's hash and refuses if any changed since the preview, writing nothing. It writes each
   file to a temp file (keeping BOM, line endings and file mode; a symlink's target is written), then moves all of
   them into place, and sends `textDocument/didClose` for each changed file so DotRush re-reads it from disk. It prints
-  `renamed <Old> to <New>: N edits in M files` and the changed paths. Every refusal happens before the first file is
+  `renamed <Old> to <New>: N edits in M files` and the changed paths, then, for a type whose file still has the old
+  name, a `names <Old>.cs: <csproj>:<line>: …` line per csproj line that names the file. Every refusal happens before the first file is
   replaced; if a move itself fails (permissions, a full disk), it reports which files changed and which did not,
   drops the plan and exits 1.
 - Files outside the workspace root or under a `bin`/`obj` directory are marked `(outside workspace)` in the
